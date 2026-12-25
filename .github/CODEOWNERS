@@ -1,8 +1,8 @@
 # =============================================================================
-# CODEOWNERS — Khóa quyền duyệt theo phân công RTM v1.1
-# - Nguyễn Hoàng Long : @LongHoang05
-# - Trương Huy Đồng   : @Dongg-dev
-# - Nguyễn Đức Linh   : @vitcon216
+# CODEOWNERS — Phân quyền Full-Stack Vertical Slice (Mỗi thành viên 1 tính năng AI)
+# - Nguyễn Hoàng Long : @LongHoang05 (Core SaaS + Orders/SePay + AI #3 Analytics/K-Means)
+# - Trương Huy Đồng   : @Dongg-dev   (Storefront/Catalog/Coupons + AI #2 Hybrid Try-On AR/VTON)
+# - Nguyễn Đức Linh   : @vitcon216   (Platform/Dataset + AI #1 AI Stylist/RAG/Dual Search)
 # =============================================================================
 
 # --- Mặc định & Điểm nóng (Hotspot Files) — Nguyễn Hoàng Long ---
@@ -21,26 +21,52 @@
 /apps/api/src/common/ @LongHoang05
 /apps/api/src/health/ @LongHoang05
 
-# --- Backend Core (Nguyễn Hoàng Long) ---
+# --- Vertical Slice 1 + AI #3: Nguyễn Hoàng Long ---
 /apps/api/src/auth/ @LongHoang05
 /apps/api/src/tenants/ @LongHoang05
 /apps/api/src/orders/ @LongHoang05
 /apps/api/src/inventory/ @LongHoang05
 /apps/api/src/payments/ @LongHoang05
+/apps/ai/analytics_cpu/ @LongHoang05
+/apps/web/src/components/auth/ @LongHoang05
+/apps/web/src/components/orders/ @LongHoang05
+/apps/web/src/app/(platform)/register-shop/ @LongHoang05
+/apps/web/src/app/(platform)/login/ @LongHoang05
+/apps/web/src/app/dashboard/page.tsx @LongHoang05
+/apps/web/src/app/dashboard/insights/ @LongHoang05
+/apps/web/src/app/dashboard/orders/ @LongHoang05
+/apps/web/src/app/dashboard/staff/ @LongHoang05
+/apps/web/src/app/super-admin/tenants/ @LongHoang05
 
-# --- Frontend & Backend CRUD (Trương Huy Đồng) ---
+# --- Vertical Slice 2 + AI #2 (Hybrid Try-On AR & VTON): Trương Huy Đồng ---
 /DESIGN.md @Dongg-dev
-/apps/web/ @Dongg-dev
 /apps/api/src/store/ @Dongg-dev
 /apps/api/src/catalog/ @Dongg-dev
 /apps/api/src/coupons/ @Dongg-dev
-/apps/api/src/platform/ @Dongg-dev
+/apps/ai/media_pipeline/ @Dongg-dev
+/apps/vton-worker/ @Dongg-dev
+/apps/web/src/components/ui/ @Dongg-dev
+/apps/web/src/components/consent/ @Dongg-dev
+/apps/web/src/components/storefront/ @Dongg-dev
+/apps/web/src/components/tryon/ @Dongg-dev
+/apps/web/src/app/(platform)/page.tsx @Dongg-dev
+/apps/web/src/app/s/[slug]/layout.tsx @Dongg-dev
+/apps/web/src/app/s/[slug]/page.tsx @Dongg-dev
+/apps/web/src/app/s/[slug]/products/[productSlug]/ @Dongg-dev
+/apps/web/src/app/s/[slug]/checkout/ @Dongg-dev
+/apps/web/src/app/s/[slug]/orders/ @Dongg-dev
+/apps/web/src/app/s/[slug]/tryon/ @Dongg-dev
+/apps/web/src/app/dashboard/products/ @Dongg-dev
+/apps/web/src/app/dashboard/coupons/ @Dongg-dev
 
-# --- AI Tự Host, VTON Worker & Dataset (Nguyễn Đức Linh) ---
-/apps/ai/ @vitcon216
-/apps/vton-worker/ @vitcon216
+# --- Vertical Slice 3 + AI #1 (AI Stylist, RAG & Dual Search): Nguyễn Đức Linh ---
+/apps/api/src/platform/ @vitcon216
+/apps/ai/embeddings/ @vitcon216
+/apps/ai/rag_engine/ @vitcon216
+/apps/ai/local_tools/ @vitcon216
 /dataset/ @vitcon216
 /apps/web/src/components/ai-stylist/ @vitcon216
-/apps/web/src/app/s/[slug]/tryon/vton/ @vitcon216
-/apps/web/src/app/dashboard/insights/ @vitcon216
+/apps/web/src/app/s/[slug]/products/page.tsx @vitcon216
+/apps/web/src/app/dashboard/settings/ @vitcon216
+/apps/web/src/app/super-admin/page.tsx @vitcon216
 /apps/web/src/app/super-admin/ai-logs/ @vitcon216

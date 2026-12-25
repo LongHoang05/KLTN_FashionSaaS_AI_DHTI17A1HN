@@ -1,34 +1,37 @@
-# Phân Công Sở Hữu & Khóa Tệp Điểm Nóng (Nguồn: `RTM v1.1`)
+# Phân Công Sở Hữu Full-Stack (Mỗi Thành Viên 1 Tính Năng AI)
 
-Nguồn sự thật duy nhất: `docs/reference/07_Ma_Tran_Truy_Vet_Yeu_Cau_RTM_SaaS_Thoi_Trang_v1.1.xlsx` (Sheet `08_Phan_Cong_Thanh_Vien`).
+Chốt theo phương án **Vertical Slice + 1 AI/người** (cân bằng đều ~33,3%/thành viên, tách biệt tuyệt đối thư mục Backend / AI / Frontend để code song song 0 xung đột).
 
-## 1. Bảng Cân Bằng Khối Lượng 03 Thành Viên
+## 1. Bảng Cân Bằng 03 Thành Viên
 
-| Thành viên | Tổng FR (`M / S / C`) | Giờ FR + Phi-FR = Tổng (%) | Bảng DB | SCR chính | Test Case (8/8/8) | Nhánh Git |
-| :--- | :--- | :--- | :---: | :--- | :--- | :--- |
-| **Nguyễn Hoàng Long** (Nhóm trưởng) | **38 FR** (`29 Must / 8 Should / 1 Could`) | `98,0h + 36,0h = 134,0h` (**33,5%**) | **14** | **5 SCR:** `SCR-01, 02, 15, 17, 19` | `TC-AUTH-01/02`, `TC-TEN-01/02`, `TC-ORD-01`, `TC-PAY-01/02/03` | `feat/long-*` |
-| **Trương Huy Đồng** | **38 FR** (`30 Must / 7 Should / 1 Could`) | `96,0h + 36,0h = 132,0h` (**33,0%**) | **8** | **11 SCR:** `SCR-03..06, 08, 09, 11, 13, 14, 16, 18` | `TC-TEN-03`, `TC-CAT-01`, `TC-COUP-01`, `TC-ORD-02/03`, `TC-AR-01/02`, `TC-BEH-01` | `feat/dong-*` |
-| **Nguyễn Đức Linh** | **29 FR** (`15 Must / 13 Should / 1 Could`) | `89,5h + 44,0h = 133,5h` (**33,4%**) | **11** | **4 SCR:** `SCR-07, 10, 12, 20` | `TC-CAT-02`, `TC-MED-01/02`, `TC-AI-01/02`, `TC-VTON-01/02`, `TC-BEH-02` + Dataset + `ABL-01..04` | `feat/linh-*` |
+| Thành viên (GitHub) | Cụm Core Commerce | **Tính năng AI phụ trách trọn gói** | Màn hình (`SCR`) | Thực nghiệm Ablation | Nhánh Git |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Nguyễn Hoàng Long** (`@LongHoang05`) | `AUTH`, `TENANTS`, `ORDERS`, `INVENTORY`, `PAYMENTS` (VietQR/SePay) + Docker/CI | **AI #3 — Phân tích hành vi & K-Means Insights:** `user_events` (chống `PURCHASE` giả), Time-Decay `S(p,t)`, Conversion Gap, K-Means `k=2..6`, Phễu AI | **7 SCR:** `SCR-01, 02, 11, 12, 15, 17, 19` | **`ABL-04`** (Time-Decay & K-Means) | `feat/long-*` |
+| **Trương Huy Đồng** (`@Dongg-dev`) | UI Kit (`shadcn/ui` + 03 Consent AI), `STORE`, `CATALOG`, `COUPONS`, Storefront/PDP/Checkout/Đơn khách | **AI #2 — Thử đồ Hybrid Try-On (AR + FASHN VTON v1.5):** Kiểm định ảnh OpenCV/MediaPipe (`T_blur=80`), AR Overlay Webcam (Affine/Homography), FASHN VTON v1.5 (SHA-256 cache, hoàn quota OOM) | **8 SCR:** `SCR-03, 05, 06, 08, 09, 10, 13, 16` | **`ABL-03`** (FPS AR, lọc ảnh mờ, Cache Hit VTON) | `feat/dong-*` |
+| **Nguyễn Đức Linh** (`@vitcon216`) | `PLATFORM`, Cấu hình PDF RAG (`SCR-14`), Super Admin (`SCR-18, 20`), Dataset 2 shop mẫu | **AI #1 — AI Stylist Chatbot + Tìm kiếm kép & Phối đồ:** Dual Embedding (`512d+1024d`), Search kép + `Score(a,b)`, Hybrid RAG (`RRF k=60`), Ollama Qwen + **5 Local Tools**, `ai_usage_logs` | **5 SCR:** `SCR-04, 07, 14, 18, 20` + Dataset | **`ABL-01` & `ABL-02`** (`E01–E30`, `Q01–Q12`) | `feat/linh-*` |
 
-## 2. Phân Vùng Thư Mục Mã Nguồn & 33 Bảng CSDL
+## 2. Phân Vùng Thư Mục Mã Nguồn (0 Chồng Chéo)
 
 - **Nguyễn Hoàng Long (`@LongHoang05`):**
-  - **Code:** `apps/api/src/{auth,tenants,orders,inventory,payments,common,health}/`, `infra/`, `.github/`.
-  - **14 bảng DB:** `plans`, `tenants`, `users`, `tenant_members`, `refresh_tokens`, `subscriptions`, `audit_logs`, `orders`, `order_items`, `order_status_histories`, `exchange_requests`, `stock_reservations`, `inventory_transactions`, `payment_transactions`.
+  - `apps/api/src/{auth,tenants,orders,inventory,payments,common,health}/`, `infra/`, `.github/`
+  - `apps/ai/analytics_cpu/`
+  - `apps/web/src/components/{auth,orders}/`, `apps/web/src/app/(platform)/{register-shop,login}/`, `apps/web/src/app/dashboard/{page.tsx,insights,orders,staff}/`, `apps/web/src/app/super-admin/tenants/`
 - **Trương Huy Đồng (`@Dongg-dev`):**
-  - **Code:** `apps/web/` (nền tảng UI Kit, Storefront `SCR-03..06, 08, 09`, Dashboard `SCR-11, 13, 14, 16`, Super Admin `SCR-18`), `apps/api/src/{store,catalog,coupons,platform}/`.
-  - **8 bảng DB:** `consent_logs`, `categories`, `products`, `product_variants`, `product_images`, `carts`, `cart_items`, `coupons`.
+  - `apps/api/src/{store,catalog,coupons}/`
+  - `apps/ai/media_pipeline/`, `apps/vton-worker/`
+  - `apps/web/src/components/{ui,consent,storefront,tryon}/`, `apps/web/src/app/(platform)/page.tsx`, `apps/web/src/app/s/[slug]/{layout.tsx,page.tsx,products/[productSlug],checkout,orders,tryon/**}`, `apps/web/src/app/dashboard/{products,coupons}/`
 - **Nguyễn Đức Linh (`@vitcon216`):**
-  - **Code:** `apps/ai/`, `apps/vton-worker/`, `dataset/`, cùng các UI chuyên biệt AI (`SCR-07` AI Stylist Drawer, `SCR-10` VTON, `SCR-12` Insights, `SCR-20` AI Logs — phối hợp review với Đồng).
-  - **11 bảng DB:** `product_embeddings`, `knowledge_documents`, `knowledge_chunks`, `chat_sessions`, `chat_messages`, `vton_jobs`, `user_events`, `product_interest_scores`, `style_clusters`, `merchant_ai_insights`, `ai_usage_logs`.
+  - `apps/api/src/platform/`
+  - `apps/ai/{embeddings,rag_engine,local_tools}/`, `dataset/`
+  - `apps/web/src/components/ai-stylist/`, `apps/web/src/app/s/[slug]/products/page.tsx`, `apps/web/src/app/dashboard/settings/`, `apps/web/src/app/super-admin/{page.tsx,ai-logs}/`
 
 ## 3. Khóa Tệp Điểm Nóng (Hotspot Files — Tránh Merge Conflict)
 
 | Tệp / Thư mục điểm nóng | Người giữ khóa (Approver) | Quy tắc chỉnh sửa |
 | :--- | :--- | :--- |
 | `apps/api/prisma/schema.prisma`, `infra/sql/*` | Nguyễn Hoàng Long | Không tự sửa trong PR tính năng; mở PR riêng có review cả nhóm |
-| `packages/contracts/*` | Nguyễn Hoàng Long + Đồng/Linh liên quan | Cập nhật `openapi-*.yaml` / `sse-events.d.ts` TRƯỚC khi đổi payload code |
+| `packages/contracts/*` | Nguyễn Hoàng Long + thành viên liên quan | Cập nhật `openapi-*.yaml` / `sse-events.d.ts` TRƯỚC khi đổi payload code |
 | `apps/api/src/app.module.ts`, `apps/api/src/main.ts` | Nguyễn Hoàng Long | Đã import sẵn 9 module rỗng từ Phase 0 — không cần sửa trong Sprint |
 | `apps/web/src/app/globals.css`, `DESIGN.md` | Trương Huy Đồng | Giữ ổn định semantic tokens Tailwind v4; chỉ sửa khi thống nhất UI Kit |
-| `package.json` (gốc & từng app), `pnpm-lock.yaml` | Nguyễn Hoàng Long (gốc/api), Đồng (web) | Thông báo nhóm trước khi thêm dependency mới; không đổi phiên bản nền tảng |
-| `infra/docker-compose.yml`, `infra/Caddyfile`, `.github/*` | Nguyễn Hoàng Long | Chỉ thay đổi qua PR hạ tầng riêng, kiểm thử Docker trước khi merge |
+| `package.json` (gốc & từng app), `pnpm-lock.yaml` | Nguyễn Hoàng Long | Thông báo nhóm trước khi thêm dependency mới |
+| `infra/docker-compose.yml`, `infra/Caddyfile`, `.github/*` | Nguyễn Hoàng Long | Chỉ thay đổi qua PR hạ tầng riêng |

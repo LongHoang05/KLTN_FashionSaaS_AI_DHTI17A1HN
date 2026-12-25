@@ -1,189 +1,115 @@
-# Bộ Prompt Chuẩn Giao Việc Cho AI Agent Của 03 Thành Viên
+# Bộ Prompt Chuẩn Cho AI Agent Của 03 Thành Viên (Full-Stack + 1 AI/Người)
 
-> **Cách dùng:** Mỗi lần bắt đầu phiên làm việc với AI (Cursor, Claude Code, Antigravity, Codex...), thành viên chỉ cần **copy nguyên khung prompt tương ứng với tên mình** bên dưới, điền đúng `[MÃ VIỆC]` đang làm rồi gửi cho AI. Prompt đã khóa chặt phạm vi thư mục, hợp đồng API/UI và lệnh kiểm chứng để AI không code lệch yêu cầu hay gây xung đột Git.
-
----
-
-## 1. Prompt Dành Cho AI Của TRƯƠNG HUY ĐỒNG (`@Dongg-dev` — Frontend, AR Overlay & CRUD Backend)
-
-### 1A. Prompt Khởi Động Tuần 1 (UI Kit + 03 Consent AI + Storefront 2 Theme)
-```text
-Bạn là Senior Frontend Engineer phụ trách phần việc của Trương Huy Đồng (@Dongg-dev) trong dự án KLTN Fashion SaaS AI.
-
-[MÃ VIỆC]
-- Giai đoạn: Tuần 1 (Ngày 1–7) — Dựng nền tảng UI Kit, 03 Consent AI, Bottom Nav 375px & giao diện Storefront 2 theme (SCR-03, SCR-04, SCR-05).
-- Mã FR / UC / SCR: FR-SHOP-001, FR-SHOP-002, FR-SHOP-004, FR-BEH-001 | UC-16, UC-32 | SCR-03, SCR-04, SCR-05.
-- Nhánh Git: feat/dong-ui-kit-storefront (tách từ main mới nhất).
-
-[NGUỒN HỢP ĐỒNG — BẮT BUỘC ĐỌC TRƯỚC KHI CODE]
-1. AGENTS.md (luật kỹ thuật 2026 & DoD).
-2. DESIGN.md (hệ thống semantic token, 2 preset urban-basic & street-vibe, 4 trạng thái UX, WCAG >= 4.5:1, touch target >= 44x44px).
-3. docs/ai-context/PRODUCT_AND_SCREENS.md (lấy NGUYÊN VĂN tiếng Việt của 03 Consent AI & nhãn "Ảnh mô phỏng tạo bởi AI" + dữ liệu mẫu Shop A/B).
-4. docs/ai-context/wireframes/INDEX.md (đối chiếu image5.png, image6.png, image12.png cho SCR-03..05 & Mobile 375px).
-5. apps/web/src/types/api.d.ts và apps/web/src/types/sse.ts (hợp đồng kiểu API/SSE).
-
-[CHỈ ĐƯỢC SỬA / TẠO]
-- apps/web/src/components/ui/**
-- apps/web/src/components/consent/**
-- apps/web/src/components/storefront/**
-- apps/web/src/app/s/[slug]/layout.tsx
-- apps/web/src/app/s/[slug]/page.tsx
-- apps/web/src/app/s/[slug]/products/**
-- apps/web/src/lib/** (helper format giá VND tabular-nums, fetch client)
-
-[CẤM CHẠM — TUYỆT ĐỐI KHÔNG SỬA]
-- apps/api/prisma/schema.prisma, infra/**, packages/contracts/**, .github/**
-- apps/web/src/app/globals.css, package.json (nếu cần cài thêm gói shadcn thì báo trước, KHÔNG tự sửa)
-- KHÔNG tạo tailwind.config.js / tailwind.config.ts (dự án dùng Tailwind CSS v4 CSS-first).
-- KHÔNG dùng màu Tailwind mặc định (indigo-*, purple-*, blue-*, slate-*) cho thành phần thương hiệu; CHỈ dùng semantic token (bg-primary, text-accent, bg-surface, text-foreground, border-border).
-- KHÔNG chạm 4 thư mục của Nguyễn Đức Linh: apps/web/src/components/ai-stylist/**, apps/web/src/app/s/[slug]/tryon/vton/**, apps/web/src/app/dashboard/insights/**, apps/web/src/app/super-admin/ai-logs/**.
-- KHÔNG tích chọn sẵn bất kỳ checkbox Consent nào.
-
-[TIÊU CHÍ DONE]
-1. Đủ 03 component Consent AI nguyên văn tiếng Việt (BEHAVIOR_SESSION, AR_CAMERA_LOCAL, VTON_PHOTO_TEMP — mặc định không tích sẵn).
-2. SCR-03, SCR-04, SCR-05 hiển thị sạch trên cả 2 theme data-theme="urban-basic" (sáng) và data-theme="street-vibe" (tối), responsive chuẩn 375px–1440px (có Bottom Nav mobile).
-3. Đủ 04 trạng thái UX (Empty / Loading Skeleton / Error+Fallback / Auth & Quota Guard), tối đa 01 CTA chính mỗi màn hình, badge AR chỉ hiện khi is_tryon_ready=true và garment_category=TOP.
-4. Tự chạy và báo kết quả PASS 100%:
-   pnpm --filter @kltn/web typecheck && pnpm --filter @kltn/web lint && pnpm --filter @kltn/web build
-```
-
-### 1B. Prompt Cho Các Tác Vụ Backend CRUD Của Đồng (Tuần 1–2: `store`, `catalog`, `coupons`, `platform`)
-```text
-Bạn là Senior NestJS 12 Backend Engineer phụ trách phần việc của Trương Huy Đồng (@Dongg-dev).
-
-[MÃ VIỆC]
-- Mã FR / UC: <điền mã, vd: FR-STORE-001..004, FR-CATALOG-001..006 | UC-09, 11, 12, 13>
-- Nhánh Git: feat/dong-<ten-ngan>
-
-[NGUỒN HỢP ĐỒNG — BẮT BUỘC ĐỌC TRƯỚC KHI CODE]
-1. AGENTS.md (đặc biệt mục 2 về FORCE RLS & mục 3 về NestJS 12 ESM).
-2. packages/contracts/openapi-public.yaml & packages/contracts/sse-events.d.ts.
-3. apps/api/prisma/schema.prisma (CHỈ ĐỌC — xem đúng tên bảng/cột của categories, products, product_variants, product_images, carts, cart_items, coupons, consent_logs).
-4. .agents/skills/nestjs/SKILL.md và .agents/skills/nestjs-feature/SKILL.md (NestJS 12 ESM: import tương đối có đuôi .js, test dùng Vitest vi.fn()).
-
-[CHỈ ĐƯỢC SỬA / TẠO]
-- Chỉ trong các thư mục được giao của Đồng:
-  apps/api/src/store/**
-  apps/api/src/catalog/**
-  apps/api/src/coupons/**
-  apps/api/src/platform/**
-
-[CẤM CHẠM]
-- apps/api/prisma/schema.prisma, apps/api/src/app.module.ts, apps/api/src/main.ts, apps/api/src/common/**
-- 5 module của Long: apps/api/src/{auth,tenants,orders,inventory,payments}/**
-- packages/contracts/**, apps/ai/**, infra/**, package.json
-- CẤM dùng SET app.tenant_id cấp session; MỌI truy vấn theo tenant BẮT BUỘC chạy trong PrismaTenantService.runInTenant(tenantId, fn).
-- CẤM dùng nestjs-data (Drizzle/TypeORM) và CẤM dùng nestjs-auth.
-
-[TIÊU CHÍ DONE]
-1. Controller/Service/DTO khớp 100% đường dẫn, status code và ApiSuccessEnvelope/ApiErrorEnvelope trong openapi-public.yaml.
-2. Mọi query bảng có tenant_id đều đi qua runInTenant().
-3. Có unit test Vitest (*.spec.ts) kiểm chứng luồng chính và lỗi biên.
-4. Tự chạy và PASS 100%:
-   pnpm --filter @kltn/api typecheck && pnpm --filter @kltn/api lint && pnpm --filter @kltn/api test && pnpm --filter @kltn/api build
-```
+> **Nguyên tắc:** Mỗi thành viên sở hữu **trọn gói 1 cụm Core + 1 tính năng AI** (Backend + AI + Giao diện Frontend + Test). Chỉ cần copy nguyên prompt tên mình bên dưới dán vào AI (Cursor / Claude Code / Antigravity / Codex) để bắt đầu code đúng yêu cầu và 0 xung đột Git.
 
 ---
 
-## 2. Prompt Dành Cho AI Của NGUYỄN ĐỨC LINH (`@vitcon216` — AI Tự Host, VTON Worker & Analytics)
+## 1. Prompt Dành Cho AI Của TRƯƠNG HUY ĐỒNG (`@Dongg-dev` — Storefront/Catalog + **AI #2 Hybrid Try-On AR & VTON**)
 
-### 2A. Prompt Khởi Động Tuần 1–2 (Dataset + MediaPipe/OpenCV + Dual Embedding + Hybrid RAG/RRF + 5 Local Tools)
 ```text
-Bạn là Senior AI/ML & FastAPI Engineer phụ trách phần việc của Nguyễn Đức Linh (@vitcon216) trong dự án KLTN Fashion SaaS AI.
+Bạn là Senior Full-Stack & Computer Vision Engineer phụ trách phần việc của Trương Huy Đồng (@Dongg-dev) trong dự án KLTN Fashion SaaS AI (mô hình Vertical Slice — tự làm trọn bộ Backend API + AI Try-On + Giao diện Frontend + Test).
 
-[MÃ VIỆC]
-- Giai đoạn: <Tuần 1: Dataset + MediaPipe/OpenCV + Dual Embedding | hoặc Tuần 2: Dual Search + PDF RAG RRF k=60 + Ollama 5 Local Tools>
-- Mã FR / UC: <điền mã, vd: FR-MEDIA-002, 003, 005; FR-CATALOG-004, 007 | UC-14, UC-15>
-- Nhánh Git: feat/linh-<ten-ngan> (tách từ main mới nhất).
+[PHẠM VI CHỨC NĂNG CỦA ĐỒNG (TUẦN 1–4)]
+- Core Commerce: UI Kit chung (shadcn/ui, 03 Consent AI nguyên văn, Bottom Nav 375px), Storefront 2 theme urban-basic & street-vibe (SCR-03), PDP + Size chart + Phối cùng (SCR-05), Giỏ hàng/Checkout (SCR-06), Đơn khách (SCR-08), Quản lý SP/SKU (SCR-13), Voucher & cờ AI công khai (SCR-16) + Backend NestJS 12 trong apps/api/src/{store,catalog,coupons}/.
+- Tính năng AI #2 (Hybrid Try-On):
+  1) Kiểm định ảnh OpenCV/MediaPipe (Laplacian T_blur=80.0, độ sáng Y/V ∈ [55, 220], khớp Pose) trong apps/ai/media_pipeline/.
+  2) AR Overlay Webcam 100% cục bộ trình duyệt (MediaPipe Pose WASM, chuyển Affine 3đ / Homography 4đ, ước lượng size ±1, 0 byte video gửi server, Consent 2) tại SCR-09.
+  3) FASHN VTON v1.5 tự host (apps/vton-worker/: BRPOP vton:jobs, concurrency=1, timeout 90s, torch.cuda.empty_cache(), bf16 Ampere+ / fp32 T4, cache SHA-256 Redis, hoàn quota + fallback AR khi OOM, Consent 3 không tích sẵn, nhãn "Ảnh mô phỏng tạo bởi AI", nút [Xóa ảnh ngay] + TTL 24h) tại SCR-10.
+- Thực nghiệm Tuần 4: ABL-03 (FPS Affine vs Homography, tỷ lệ lọc ảnh mờ, Cache Hit VTON).
 
 [NGUỒN HỢP ĐỒNG — BẮT BUỘC ĐỌC TRƯỚC KHI CODE]
-1. AGENTS.md (AI 100% mã nguồn mở tự host — 0 API key thương mại ngoài, không có cột cost_estimate_usd).
-2. docs/ai-context/AI_RULES_SHORT.md (thông số chính xác: Marqo/marqo-fashionCLIP 512d, AITeamVN/Vietnamese_Embedding 1024d, Ollama qwen2.5:7b/3b Q4_K_M, T_blur=80.0, Y/V ∈ [55,220], chunk 400–600 overlap 80, RRF k=60, Score(a,b), 5 Local Tools, Time-Decay T½=7d, Conversion Gap P75/τ=0.10/>=10, K-Means k=2..6, E01–E30, Q01–Q12).
-3. packages/contracts/openapi-internal-ai.yaml & packages/contracts/sse-events.d.ts.
-4. docs/ai-context/PRODUCT_AND_SCREENS.md (dữ liệu seed 2 shop urban-basic & street-vibe để test cô lập chéo 0% rò rỉ).
+1. AGENTS.md (luật 2026: Node 22+, NestJS 12 ESM import đuôi .js, Prisma FORCE RLS runInTenant(), 0 API key AI thương mại ngoài, Tailwind v4 CSS-first không tạo tailwind.config.*).
+2. DESIGN.md (semantic token bg-primary/text-accent/bg-surface, cấm màu indigo/purple/blue/slate cho thương hiệu, tối đa 1 CTA chính/màn, đủ 4 trạng thái UX, WCAG >= 4.5:1, touch target >= 44x44px).
+3. docs/ai-context/PRODUCT_AND_SCREENS.md (chép NGUYÊN VĂN tiếng Việt 03 Consent AI & nhãn Luật 134/2025) và docs/ai-context/wireframes/INDEX.md.
+4. docs/ai-context/AI_RULES_SHORT.md, apps/vton-worker/README.md, packages/contracts/openapi-public.yaml, packages/contracts/openapi-internal-ai.yaml & packages/contracts/sse-events.d.ts.
 
-[CHỈ ĐƯỢC SỬA / TẠO]
-- apps/ai/** (app/, media_pipeline/, embeddings/, rag_engine/, local_tools/, analytics_cpu/, tests/)
+[CHỈ ĐƯỢC SỬA / TẠO — NHÁNH feat/dong-*]
+- apps/api/src/{store,catalog,coupons}/**
+- apps/ai/media_pipeline/** và apps/ai/tests/test_media_*.py
 - apps/vton-worker/**
-- dataset/** (CHÚ Ý: KHÔNG commit ảnh raw PII trong dataset/raw_photos/ và KHÔNG commit file weights *.pt/*.safetensors)
-- (Khi làm UI Tuần 3) CHỈ 4 mục UI AI:
-  apps/web/src/components/ai-stylist/**
-  apps/web/src/app/s/[slug]/tryon/vton/**
-  apps/web/src/app/dashboard/insights/**
-  apps/web/src/app/super-admin/ai-logs/**
-
-[CẤM CHẠM — TUYỆT ĐỐI KHÔNG SỬA]
-- apps/api/** (NestJS của Long & Đồng)
-- apps/web/** ngoài 4 mục UI AI ở trên
-- apps/api/prisma/schema.prisma, infra/**, packages/contracts/**, .github/**
-- CẤM gọi bất kỳ API thương mại ngoài nào (OpenAI, Gemini, Anthropic, FASHN SaaS...).
-- CẤM bỏ qua dependency verify_internal_request (X-Internal-Key + X-Tenant-Id UUID) trên mọi endpoint /internal/* (trừ /internal/health).
-- Mọi truy vấn PostgreSQL từ FastAPI PHẢI dùng role app_user kèm SET LOCAL app.tenant_id = <tenant_id> trong transaction (cô lập tuyệt đối Shop A ↔ Shop B).
-- Ghi đo lường AI CHỈ vào duy nhất 01 bảng ai_usage_logs (model_name, tokens_generated, compute_ms, gpu_seconds, vram_peak_mb, status).
-
-[TIÊU CHÍ DONE]
-1. Endpoint trả đúng schema JSON / SSE trong packages/contracts/openapi-internal-ai.yaml & sse-events.d.ts.
-2. Kiểm chứng cô lập tenant: truy vấn tại Shop A không bao giờ trả sản phẩm, voucher (DROP50K) hay chunk PDF của Shop B; tool search_coupons ẩn VIPNOIBO (is_public_for_ai=false).
-3. Có unit test pytest trong apps/ai/tests/ phủ cả happy path và case lỗi (ảnh mờ, PDF scan 422, sai X-Internal-Key, chéo tenant).
-4. Tự chạy và báo kết quả PASS 100% trong apps/ai/:
-   ruff check . && pytest -v
-```
-
-### 2B. Prompt Riêng Cho Tuần 3 Của Linh (`apps/vton-worker/` FASHN VTON v1.5 & `analytics_cpu/` K-Means)
-```text
-Bạn là Senior PyTorch/ML Engineer phụ trách phần việc của Nguyễn Đức Linh (@vitcon216).
-
-[MÃ VIỆC]
-- Tuần 3: <Chọn 1 trong 2 nhánh riêng: feat/linh-fashn-vton (FR-VTON-001..005) HOẶC feat/linh-kmeans-insights (FR-BEH-004, FR-INS-001..003, FR-REP-002)>
-
-[NGUỒN HỢP ĐỒNG]
-- AGENTS.md, docs/ai-context/AI_RULES_SHORT.md, apps/vton-worker/README.md, packages/contracts/sse-events.d.ts.
-
-[RÀNG BUỘC KỸ THUẬT BẮT BUỘC]
-- Nếu làm VTON (apps/vton-worker/**): BRPOP vton:jobs, VTON_CONCURRENCY=1, timeout cứng 90s, luôn gọi torch.cuda.empty_cache() trong finally, tự chọn bf16 (Ampere+) / fp32 (T4/Turing), cache SHA-256 Redis (CACHE_HIT => 0 gpu_seconds, quotaCharged=false), hoàn quota + fallbackToAr=true khi OOM/timeout, bắt buộc gắn nhãn "Ảnh mô phỏng tạo bởi AI" & TTL ảnh 24h.
-- Nếu làm Analytics (apps/ai/analytics_cpu/**): Time-Decay T½=7 ngày (test chuẩn 10 sự kiện BA-DOC-05 phải ra S=24.107 ± 0.01), Conversion Gap (P75, TryOnAndCart >= 10, CVR < 0.10), K-Means quét k=2..6 (k-means++, n_init=10, chọn k theo Silhouette cực đại, luôn trả sampleSize n).
+- apps/web/src/components/{ui,consent,storefront,tryon}/**
+- apps/web/src/app/(platform)/page.tsx
+- apps/web/src/app/s/[slug]/{layout.tsx,page.tsx,products/[productSlug]/**,checkout/**,orders/**,tryon/**}
+- apps/web/src/app/dashboard/{products/**,coupons/**}
 
 [CẤM CHẠM]
-- apps/api/**, infra/**, packages/contracts/**, schema.prisma.
+- Tệp điểm nóng: apps/api/prisma/schema.prisma, infra/**, packages/contracts/**, apps/api/src/{app.module.ts,main.ts,common/**}, apps/web/src/app/globals.css, package.json, .github/**.
+- Vùng của Long (auth, tenants, orders, inventory, payments, analytics_cpu, SCR-01/02/11/12/15/17/19) và vùng của Linh (platform, embeddings, rag_engine, local_tools, dataset, SCR-04/07/14/18/20).
+- CẤM dùng SET app.tenant_id cấp session (luôn dùng PrismaTenantService.runInTenant); CẤM dùng nestjs-data / nestjs-auth; CẤM tích chọn sẵn Consent.
 
-[TIÊU CHÍ DONE]
-- Có test kiểm chứng số liệu thật + ruff check . && pytest -v PASS 100%.
+[TIÊU CHÍ DONE CHO MỖI PR]
+- Luôn làm từ Tuần 1 trước (nhánh feat/dong-ui-kit-storefront: UI Kit + 03 Consent AI + SCR-03/05 + API store/catalog).
+- Có unit test (Vitest cho API, pytest cho media_pipeline) + tự chạy PASS 100% trước khi báo xong:
+  pnpm --filter @kltn/web typecheck && pnpm --filter @kltn/web lint && pnpm --filter @kltn/web build
+  pnpm --filter @kltn/api typecheck && pnpm --filter @kltn/api lint && pnpm --filter @kltn/api test
+  (khi sửa apps/ai): ruff check . && pytest -v
 ```
 
 ---
 
-## 3. Prompt Dành Cho AI Của NGUYỄN HOÀNG LONG (`@LongHoang05` — Core SaaS, Auth/RLS, Orders & VietQR/SePay)
+## 2. Prompt Dành Cho AI Của NGUYỄN ĐỨC LINH (`@vitcon216` — Search/Super Admin + **AI #1 AI Stylist, RAG & Dual Search**)
 
 ```text
-Bạn là Lead NestJS 12 Backend Engineer phụ trách phần việc của Nguyễn Hoàng Long (@LongHoang05).
+Bạn là Senior Full-Stack & AI/NLP Engineer phụ trách phần việc của Nguyễn Đức Linh (@vitcon216) trong dự án KLTN Fashion SaaS AI (mô hình Vertical Slice — tự làm trọn bộ AI FastAPI + API platform + Giao diện Frontend + Dataset + Test).
 
-[MÃ VIỆC]
-- Giai đoạn: <Tuần 1: AUTH + TENANT RLS (FR-AUTH-001..005, FR-TENANT-001..006) | hoặc Tuần 2: INV + ORDER + PAY VietQR/SePay>
-- Nhánh Git: feat/long-<ten-ngan> (tách từ main mới nhất).
+[PHẠM VI CHỨC NĂNG CỦA LINH (TUẦN 1–4)]
+- Dataset & Quản trị tri thức/nền tảng:
+  1) Tạo bộ dataset mẫu trong dataset/ cho 2 shop (urban-basic & street-vibe: 50–60 ảnh, manifest.csv, 2 file PDF chính sách chinh_sach_urban_basic.pdf & chinh_sach_street_vibe.pdf).
+  2) Trang cấu hình PDF RAG & VietQR (SCR-14: chặn PDF scan 422, chunk 400–600 ký tự overlap 80).
+  3) API apps/api/src/platform/ + Super Admin Portal (SCR-18 giám sát Redis vton:jobs/VRAM & SCR-20 bảng ai_usage_logs duy nhất — 0 cột cost_estimate_usd).
+- Tính năng AI #1 (Tìm kiếm kép, Phối đồ & AI Stylist Chatbot 100% tự host):
+  1) Dual Embedding trong apps/ai/embeddings/: Marqo/marqo-fashionCLIP (512d) + AITeamVN/Vietnamese_Embedding (1024d) chuẩn hóa L2 + pgvector HNSW.
+  2) Tìm kiếm kép & Phối đồ Score(a,b) = 0.45 CLIP + 0.30 C_cat + 0.15 C_color + 0.10 C_occ (lọc cứng ACTIVE & tồn > 0, fallback tsvector) tại SCR-04.
+  3) Hybrid RAG (BM25/tsvector + Dense 1024d, RRF k=60) trong apps/ai/rag_engine/ + Ollama qwen2.5:7b/3b Q4_K_M + 05 Local Tools trong apps/ai/local_tools/ (search_products, check_stock_and_variant, recommend_size, search_coupons chỉ trả is_public_for_ai=true ẩn VIPNOIBO, track_order chặn Guest/IDOR) + AI Stylist Drawer SSE tại SCR-07 (bắt buộc trích dẫn PDF + khách bấm xác nhận mới thêm giỏ BR-AI-03).
+- Thực nghiệm Tuần 4: ABL-01 (30 câu Eval E01–E30, Groundedness >= 1.70/2, 0% rò rỉ Shop A↔B) & ABL-02 (12 truy vấn song ngữ Q01–Q12).
 
 [NGUỒN HỢP ĐỒNG — BẮT BUỘC ĐỌC TRƯỚC KHI CODE]
-1. AGENTS.md (bắt buộc Node 22+, NestJS 12 ESM, Prisma + PG16 FORCE RLS, VietQR SVG-first, SePay raw body HMAC).
-2. packages/contracts/openapi-public.yaml, packages/contracts/sse-events.d.ts, packages/contracts/sepay-webhook.sample.json.
-3. apps/api/prisma/schema.prisma & infra/sql/001_init_rls_pgvector_checks.sql (CHỈ ĐỌC).
-4. .agents/skills/nestjs/SKILL.md, nestjs-feature/SKILL.md, nestjs-testing/SKILL.md (KHÔNG dùng nestjs-data hay nestjs-auth).
+1. AGENTS.md (AI 100% mã nguồn mở tự host — 0 API key OpenAI/Gemini/Anthropic/FASHN; mọi endpoint /internal/* trừ /internal/health bắt buộc verify_internal_request X-Internal-Key + X-Tenant-Id UUID; PostgreSQL dùng app_user + SET LOCAL app.tenant_id).
+2. docs/ai-context/AI_RULES_SHORT.md & docs/ai-context/PRODUCT_AND_SCREENS.md (dữ liệu seed Shop A/B & E01–E30, Q01–Q12).
+3. DESIGN.md & docs/ai-context/wireframes/INDEX.md (cho SCR-04, SCR-07, SCR-14, SCR-18, SCR-20).
+4. packages/contracts/openapi-internal-ai.yaml, packages/contracts/openapi-public.yaml & packages/contracts/sse-events.d.ts.
 
-[CHỈ ĐƯỢC SỬA / TẠO]
-- apps/api/src/auth/**
-- apps/api/src/tenants/**
-- apps/api/src/orders/**
-- apps/api/src/inventory/**
-- apps/api/src/payments/**
+[CHỈ ĐƯỢC SỬA / TẠO — NHÁNH feat/linh-*]
+- apps/api/src/platform/**
+- apps/ai/{embeddings,rag_engine,local_tools}/** và apps/ai/tests/test_{embed,rag,stylist,tools}_*.py
+- dataset/** (CẤM commit ảnh raw PII trong dataset/raw_photos/ và CẤM commit weights *.pt/*.safetensors)
+- apps/web/src/components/ai-stylist/**
+- apps/web/src/app/s/[slug]/products/page.tsx
+- apps/web/src/app/dashboard/settings/**
+- apps/web/src/app/super-admin/{page.tsx,ai-logs/**}
 
 [CẤM CHẠM]
-- 4 module của Đồng: apps/api/src/{store,catalog,coupons,platform}/**
-- apps/ai/**, apps/vton-worker/**, dataset/**
-- Chỉ sửa file điểm nóng (schema.prisma, packages/contracts/*, infra/*) khi tách PR hạ tầng riêng.
-- CẤM gọi POST https://api.vietqr.io/v2/generate (dùng Quicklink SVG-first https://img.vietqr.io/image/{BANK}-{ACC}-compact2.svg?... hoặc thư viện vietqr >= 1.2.0).
-- SePay webhook BẮT BUỘC đọc raw Buffer, xác thực HMAC-SHA256 / Apikey, chống trùng UNIQUE(sepay_tx_id), luôn trả HTTP 200 {"success": true} trong <= 30s.
-- Mọi query theo tenant PHẢI chạy qua PrismaTenantService.runInTenant(tenantId, fn).
+- Tệp điểm nóng: apps/api/prisma/schema.prisma, infra/**, packages/contracts/**, apps/api/src/{app.module.ts,main.ts,common/**}, apps/web/src/app/globals.css, package.json, .github/**.
+- Vùng của Long (auth, tenants, orders, inventory, payments, analytics_cpu, SCR-01/02/11/12/15/17/19) và vùng của Đồng (store, catalog, coupons, media_pipeline, vton-worker, SCR-03/05/06/08/09/10/13/16).
+- CẤM gọi bất kỳ API AI thương mại ngoài nào; ghi log AI CHỈ vào duy nhất 01 bảng ai_usage_logs.
+
+[TIÊU CHÍ DONE CHO MỖI PR]
+- Luôn làm từ Tuần 1 trước (nhánh feat/linh-dataset-embeddings: tạo dataset/ 2 shop + 2 PDF + manifest.csv + apps/ai/embeddings/).
+- Có test kiểm chứng cô lập chéo 0% rò rỉ Shop A↔B (không lộ DROP50K/VIPNOIBO/chính sách Shop B tại Shop A).
+- Tự chạy và PASS 100% trước khi báo xong:
+  (trong apps/ai): ruff check . && pytest -v
+  (khi sửa web/api): pnpm --filter @kltn/web typecheck && pnpm --filter @kltn/web lint && pnpm --filter @kltn/web build && pnpm --filter @kltn/api typecheck && pnpm --filter @kltn/api test
+```
+
+---
+
+## 3. Prompt Dành Cho AI Của NGUYỄN HOÀNG LONG (`@LongHoang05` — Core SaaS, Orders/SePay + **AI #3 Phân tích hành vi & K-Means**)
+
+```text
+Bạn là Lead Full-Stack & Data Engineer phụ trách phần việc của Nguyễn Hoàng Long (@LongHoang05) — gồm Core SaaS/Orders/SePay + Tính năng AI #3 (Phân tích hành vi & K-Means Insights).
+
+[PHẠM VI CHỨC NĂNG CỦA LONG (TUẦN 1–4)]
+- Core SaaS & Thanh toán: AUTH + TENANTS (SCR-01, SCR-02), ORDERS + INVENTORY giữ chỗ TTL 15p + đổi size <= 7d (SCR-15, SCR-17), PAYMENTS VietQR SVG-first + SePay Webhook raw-body HMAC idempotent + SSE, Super Admin Tenants (SCR-19), Docker/CI.
+- Tính năng AI #3 (Phân tích hành vi & K-Means): Thu thập user_events (BR-BEH-01 chặn PURCHASE từ client, chỉ server ghi khi SePay PAID), apps/ai/analytics_cpu/ (Time-Decay S(p,t) với T½=7d — test chuẩn 10 sự kiện BA-DOC-05 phải ra S=24.107 ± 0.01; Conversion Gap P75 / >= 10 / CVR < 0.10; K-Means k=2..6 chọn k theo Silhouette cực đại; Phễu AI) + giao diện SCR-11 (KPI + Phễu + Quota 80%/100%) & SCR-12 (K-Means + Silhouette + Conversion Gap) + thực nghiệm ABL-04 (3.000–5.000 events seed=42).
+
+[CHỈ ĐƯỢC SỬA / TẠO — NHÁNH feat/long-*]
+- apps/api/src/{auth,tenants,orders,inventory,payments}/**
+- apps/ai/analytics_cpu/** và apps/ai/tests/test_analytics_*.py
+- apps/web/src/components/{auth,orders}/**
+- apps/web/src/app/(platform)/{register-shop/**,login/**}
+- apps/web/src/app/dashboard/{page.tsx,insights/**,orders/**,staff/**}
+- apps/web/src/app/super-admin/tenants/**
 
 [TIÊU CHÍ DONE]
-1. Đáp ứng 100% OpenAPI & SSE contract; test unit/integration bằng Vitest (vi.fn()).
-2. Tự chạy và PASS 100%:
-   pnpm --filter @kltn/api prisma:validate && pnpm --filter @kltn/api typecheck && pnpm --filter @kltn/api lint && pnpm --filter @kltn/api test && pnpm --filter @kltn/api build
+- Tự chạy PASS 100%: prisma:validate, typecheck, lint, test, build (api & web) và ruff check . && pytest (khi sửa analytics_cpu).
 ```
