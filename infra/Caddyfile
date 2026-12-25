@@ -1,0 +1,41 @@
+# =============================================================================
+# DOC-09 v1.0 | Caddyfile — Reverse Proxy, Multi-Tenant Routing & SSE
+# Hỗ trợ local dev (localhost) và production (*.platform.vn + Auto HTTPS).
+# =============================================================================
+
+:80 {
+  encode zstd gzip
+
+  header {
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "SAMEORIGIN"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    -Server
+  }
+
+  # SSE endpoints: tắt buffering để token AI Stylist, VietQR PAID & VTON ping stream tức thì!
+  @sse path /api/v1/stylist/chat* /api/v1/payments/*/events /api/v1/tryon/vton/*/events
+  handle @sse {
+    reverse_proxy api:4000 {
+      flush_interval -1
+      header_up Host {host}
+      header_up X-Forwarded-Proto {scheme}
+    }
+  }
+
+  # Backend API NestJS (bao gồm /api/v1/webhooks/sepay và Swagger /api/docs)
+  handle /api/* {
+    reverse_proxy api:4000 {
+      header_up Host {host}
+      header_up X-Forwarded-Proto {scheme}
+    }
+  }
+
+  # Frontend Next.js App Router (giữ nguyên Host để Middleware đọc subdomain tenant)
+  handle {
+    reverse_proxy web:3000 {
+      header_up Host {host}
+      header_up X-Forwarded-Proto {scheme}
+    }
+  }
+}

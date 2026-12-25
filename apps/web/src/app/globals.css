@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+/*
+ * HOTSPOT FILE — Tailwind v4 CSS-first Design Tokens (BA-DOC-06 Table 1.2 + DESIGN.md)
+ * NEVER create tailwind.config.js / tailwind.config.ts (v3 style).
+ */
+:root {
+  /* Fixed Platform / Merchant Dashboard / Super Admin defaults */
+  --color-primary: #1B365D;
+  --color-primary-foreground: #FFFFFF;
+  --color-accent: #0F766E;
+  --color-accent-foreground: #FFFFFF;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F8FAFC;
+  --color-foreground: #0F172A;
+  --color-muted-foreground: #475569;
+  --color-border: #E2E8F0;
+  --color-danger: #B91C1C;
+  --color-warning: #B45309;
+  --color-success: #15803D;
+  --font-sans: "Inter", "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  --font-display: "Inter", "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+}
+
+/* Preset 1: Shop A — Urban Basic (minimalist, smart-casual) */
+[data-theme="urban-basic"] {
+  --color-primary: #1B365D;
+  --color-primary-foreground: #FFFFFF;
+  --color-accent: #0F766E;
+  --color-accent-foreground: #FFFFFF;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F8FAFC;
+  --color-foreground: #0F172A;
+  --color-muted-foreground: #475569;
+  --color-border: #E2E8F0;
+  --font-display: "Inter", "Be Vietnam Pro", system-ui, sans-serif;
+}
+
+/* Preset 2: Shop B — Street Vibe (streetwear, oversize) */
+[data-theme="street-vibe"] {
+  --color-primary: #18181B;
+  --color-primary-foreground: #FFFFFF;
+  --color-accent: #B91C1C;
+  --color-accent-foreground: #FFFFFF;
+  --color-surface: #111827;
+  --color-surface-subtle: #1F2937;
+  --color-foreground: #F9FAFB;
+  --color-muted-foreground: #D1D5DB;
+  --color-border: #374151;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+}
+
+@theme inline {
+  --color-primary: var(--color-primary);
+  --color-primary-foreground: var(--color-primary-foreground);
+  --color-accent: var(--color-accent);
+  --color-accent-foreground: var(--color-accent-foreground);
+  --color-surface: var(--color-surface);
+  --color-surface-subtle: var(--color-surface-subtle);
+  --color-foreground: var(--color-foreground);
+  --color-muted-foreground: var(--color-muted-foreground);
+  --color-border: var(--color-border);
+  --color-danger: var(--color-danger);
+  --color-warning: var(--color-warning);
+  --color-success: var(--color-success);
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+}
+
+body {
+  background-color: var(--color-surface);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+}

@@ -1,0 +1,4 @@
+# Base worker runtime deps (install CUDA-matched PyTorch & FASHN VTON v1.5 in GPU env)
+redis==5.2.1
+httpx==0.28.1
+pillow==11.1.0

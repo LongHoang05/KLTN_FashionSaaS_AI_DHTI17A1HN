@@ -1,0 +1,94 @@
+openapi: 3.1.0
+info:
+  title: AI & Analytics Service — Internal API (FastAPI)
+  version: 1.0.0
+  description: |
+    Hợp đồng nội bộ NestJS (:4000) <-> FastAPI (:8000) trên mạng Docker `app_net`.
+    KHÔNG phơi ra Internet qua Caddy. Mọi endpoint (trừ `/internal/health`) bắt buộc header `X-Internal-Key` và `X-Tenant-Id`.
+servers:
+  - url: http://ai:8000
+    description: Mạng nội bộ Docker Compose
+
+components:
+  securitySchemes:
+    internalKey:
+      type: apiKey
+      in: header
+      name: X-Internal-Key
+  parameters:
+    TenantId:
+      in: header
+      name: X-Tenant-Id
+      required: true
+      schema: { type: string, format: uuid }
+    CorrelationId:
+      in: header
+      name: X-Correlation-Id
+      required: true
+      schema: { type: string, format: uuid }
+
+security:
+  - internalKey: []
+
+paths:
+  /internal/health:
+    get:
+      security: []
+      summary: Kiểm tra Ollama, PGVector, Redis & model đã nạp RAM/VRAM
+      responses:
+        '200': { description: OK }
+
+  /internal/media/validate:
+    post:
+      summary: Kiểm tra magic bytes, Laplacian blur, độ sáng Y/V & MediaPipe Pose (UC-15)
+      parameters: [{ $ref: '#/components/parameters/TenantId' }, { $ref: '#/components/parameters/CorrelationId' }]
+      responses:
+        '200':
+          description: '{ passed, laplacianScore, brightnessYv, poseOk, reasons[], normalizedPath }'
+
+  /internal/embeddings/sync:
+    post:
+      summary: Tạo Dual Embedding chuẩn hóa L2 (FashionCLIP 512d + bge-m3 1024d) & UPSERT HNSW (UC-14)
+      parameters: [{ $ref: '#/components/parameters/TenantId' }, { $ref: '#/components/parameters/CorrelationId' }]
+      responses:
+        '200': { description: '{ status: "SYNCED", clipDim: 512, vnDim: 1024, computeMs }' }
+
+  /internal/search/dual:
+    post:
+      summary: Tìm kiếm ngữ nghĩa kép (text VN -> 1024d | ảnh/EN -> 512d) + Phối đồ Score(a,b) (UC-17)
+      parameters: [{ $ref: '#/components/parameters/TenantId' }, { $ref: '#/components/parameters/CorrelationId' }]
+      responses:
+        '200': { description: '{ activeBranch, latencyMs, items[] }' }
+
+  /internal/rag/ingest:
+    post:
+      summary: Trích xuất PDF/TXT/MD theo trang, chunk 400–600 ký tự, nhúng bge-m3 1024d & GIN (UC-25)
+      parameters: [{ $ref: '#/components/parameters/TenantId' }, { $ref: '#/components/parameters/CorrelationId' }]
+      responses:
+        '200': { description: '{ status: "READY", pageCount, chunkCount }' }
+        '422': { description: PDF dạng ảnh scan không có lớp văn bản }
+
+  /internal/stylist/chat:
+    post:
+      summary: Hybrid RAG (BM25/tsvector + bge-m3 RRF k=60) + Ollama Qwen + 5 Local Tools (SSE) (UC-26, 27)
+      parameters: [{ $ref: '#/components/parameters/TenantId' }, { $ref: '#/components/parameters/CorrelationId' }]
+      responses:
+        '200':
+          description: Stream SSE event context, tool_call, token, product_cards, citation, fallback, done
+          content:
+            text/event-stream:
+              schema: { type: string }
+
+  /internal/vton/prepare:
+    post:
+      summary: Tiền lọc ảnh khách, tính SHA-256 cache Redis & đẩy vton:jobs nếu MISS (UC-29)
+      parameters: [{ $ref: '#/components/parameters/TenantId' }, { $ref: '#/components/parameters/CorrelationId' }]
+      responses:
+        '200': { description: '{ outcome: "CACHE_HIT" | "QUEUED" | "REJECTED", inputSha256, resultUrl? }' }
+
+  /internal/analytics/run:
+    post:
+      summary: Chạy CPU Time-Decay S(p,t), Conversion Gap (P75, τ=0.10) & K-Means k=2..6 (UC-33, 34)
+      parameters: [{ $ref: '#/components/parameters/TenantId' }, { $ref: '#/components/parameters/CorrelationId' }]
+      responses:
+        '200': { description: '{ runId, kSelected, silhouetteScore, inertiaJ, insightsCount }' }

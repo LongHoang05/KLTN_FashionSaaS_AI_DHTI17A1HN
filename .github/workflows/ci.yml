@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web (typecheck, lint, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile || pnpm install
+      - run: pnpm --filter @kltn/web typecheck
+      - run: pnpm --filter @kltn/web lint
+      - run: pnpm --filter @kltn/web build
+
+  api:
+    name: API (prisma validate, typecheck, lint, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile || pnpm install
+      - run: pnpm --filter @kltn/api prisma:validate
+        env:
+          DATABASE_URL: postgresql://app_user:placeholder@localhost:5432/fashion_saas
+      - run: pnpm --filter @kltn/api prisma:generate
+      - run: pnpm --filter @kltn/api typecheck
+      - run: pnpm --filter @kltn/api lint
+      - run: pnpm --filter @kltn/api test
+
+  ai:
+    name: AI Service (ruff, pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: ruff check .
+      - run: pytest
+
+  secret-scan:
+    name: Secret & Policy Guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Block committed .env files (except .env.example)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ENV_FILES=$(git ls-files | grep -E '(^|/)\.env(\..+)?$' | grep -vE '(^|/)\.env\.example$' || true)
+          if [ -n "$ENV_FILES" ]; then
+            echo "ERROR: Committed .env file(s) detected:"
+            echo "$ENV_FILES"
+            exit 1
+          fi
+      - name: Scan for external AI API keys and forbidden 2026 dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Scan source & infra files (excluding docs/reference and this workflow)
+          TARGETS=$(git ls-files -- 'apps/**' 'packages/**' 'infra/**' ':!*.png' ':!*.jpg' ':!*.webp' || true)
+          if [ -z "$TARGETS" ]; then
+            exit 0
+          fi
+          if echo "$TARGETS" | xargs grep -nE '(sk-[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{30,})' 2>/dev/null; then
+            echo "ERROR: Potential external AI API key detected!"
+            exit 1
+          fi
+          if echo "$TARGETS" | xargs grep -nE 'api\.vietqr\.io/v2/generate' 2>/dev/null; then
+            echo "ERROR: Forbidden deprecated endpoint api.vietqr.io/v2/generate detected!"
+            exit 1
+          fi
+          if git ls-files -- 'infra/**' | xargs grep -nE 'image:[[:space:]]*minio/minio' 2>/dev/null; then
+            echo "ERROR: Forbidden archived image minio/minio detected! Use rustfs/rustfs."
+            exit 1
+          fi
+          echo "Secret & Policy Guard passed."

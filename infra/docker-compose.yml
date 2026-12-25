@@ -1,0 +1,182 @@
+# =============================================================================
+# DOC-09 v1.0 | docker-compose.yml — SaaS Thời trang Multi-Tenant + AI Tự Host
+# Core stack chạy mặc định (~7 GB RAM). Thêm `--profile gpu-local` nếu máy >= 8 GB VRAM.
+# LƯU Ý 2026: Đã thay MinIO (archived 04/2026) bằng RustFS (Apache-2.0, cổng S3 9000/9001).
+# =============================================================================
+
+name: saas-fashion-ai
+
+networks:
+  app_net:
+    driver: bridge
+
+volumes:
+  pg_data:
+  redis_data:
+  rustfs_data:
+  rustfs_logs:
+  ollama_data:
+  caddy_data:
+  caddy_config:
+
+services:
+  # ------------------------- 1. REVERSE PROXY (TLS + SSE) -------------------------
+  caddy:
+    image: caddy:2-alpine
+    container_name: fashion_caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+    networks: [app_net]
+
+  # ------------------------- 2. DATA LAYER (KHÔNG MỞ RA INTERNET) -----------------
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: fashion_pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fashion_saas}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./sql:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:5432:5432"   # Chỉ bind localhost phục vụ dev/migration
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-postgres} -d ${POSTGRES_DB:-fashion_saas}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [app_net]
+
+  redis:
+    image: redis:7-alpine
+    container_name: fashion_redis
+    restart: unless-stopped
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      --appendonly yes
+      --maxmemory 512mb
+      --maxmemory-policy noeviction
+    volumes:
+      - redis_data:/data
+    ports:
+      - "127.0.0.1:6379:6379"   # CẤM bind 0.0.0.0:6379 ra Internet!
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [app_net]
+
+  # S3-compatible object storage (Apache-2.0, thay thế MinIO đã ngừng bảo trì 04/2026)
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: fashion_rustfs
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env}
+      RUSTFS_CONSOLE_ENABLE: "true"
+    volumes:
+      - rustfs_data:/data
+      - rustfs_logs:/logs
+    ports:
+      - "127.0.0.1:9000:9000"   # S3 API (chỉ localhost/mạng Docker)
+      - "127.0.0.1:9001:9001"   # Console quản trị cục bộ
+    networks: [app_net]
+
+  # ------------------------- 3. LOCAL LLM RUNTIME (OLLAMA) ------------------------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: fashion_ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-2m}
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    networks: [app_net]
+
+  # ------------------------- 4. APPLICATION TIER ----------------------------------
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: fashion_api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: ${APP_DATABASE_URL}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      AI_SERVICE_URL: http://ai:8000
+      S3_ENDPOINT: http://rustfs:9000
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rustfs: { condition: service_started }
+    networks: [app_net]
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    container_name: fashion_web
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost/api/v1}
+    depends_on:
+      - api
+    networks: [app_net]
+
+  ai:
+    build:
+      context: ./apps/ai
+      dockerfile: Dockerfile
+    container_name: fashion_ai
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: ${APP_DATABASE_URL}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      OLLAMA_BASE_URL: http://ollama:11434
+      S3_ENDPOINT: http://rustfs:9000
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      ollama: { condition: service_started }
+    networks: [app_net]
+
+  # ------------------------- 5. GPU WORKER (OPTIONAL LOCAL PROFILE) ---------------
+  # Profile A (RTX >= 8 GB VRAM): docker compose -f docker-compose.yml -f docker-compose.gpu-override.yml --profile gpu-local up -d
+  # Profile B (Laptop < 8 GB): KHÔNG bật service này; chạy Notebook Worker trên Colab/Kaggle nối Redis qua Tailscale/TLS.
+  vton-worker:
+    profiles: ["gpu-local"]
+    build:
+      context: ./apps/vton-worker
+      dockerfile: Dockerfile
+    container_name: fashion_vton_worker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      S3_ENDPOINT: http://rustfs:9000
+      VTON_CONCURRENCY: "1"
+      VTON_TIMEOUT_SECONDS: "90"
+    depends_on:
+      redis: { condition: service_healthy }
+      rustfs: { condition: service_started }
+    networks: [app_net]

@@ -1,0 +1,14 @@
+{
+  "id": 92704,
+  "gateway": "MBBank",
+  "transactionDate": "2026-12-25 14:15:30",
+  "accountNumber": "0900000001",
+  "subAccount": "",
+  "code": "UB202612001",
+  "content": "UB202612001 chuyen khoan don hang Urban Basic",
+  "transferType": "in",
+  "transferAmount": 389000,
+  "accumulated": 15389000,
+  "referenceCode": "FT26359123456",
+  "description": "BankAPINotify UB202612001 chuyen khoan don hang Urban Basic"
+}

@@ -1,0 +1,525 @@
+openapi: 3.1.0
+info:
+  title: SaaS Thời Trang Multi-Tenant + AI Tự Host — Public API
+  version: 1.0.0
+  description: |
+    Hợp đồng API chính thức (DOC-10 v1.0) cho Frontend Next.js (TV2), NestJS Core (TV1) và SePay Webhook.
+    - Base URL dev: http://localhost/api/v1 (qua Caddy 2)
+    - Cô lập đa cửa hàng qua header `X-Tenant-Slug` / subdomain + PostgreSQL FORCE RLS (`SET LOCAL app.tenant_id`).
+    - 100% AI mã nguồn mở tự host (0 API key AI thương mại ngoài).
+    - VietQR: Dùng Quicklink SVG-first (`img.vietqr.io/...svg`) hoặc thư viện offline `vietqr >= 1.2.0` (KHÔNG dùng `api.vietqr.io/v2/generate` vì ngừng từ 01/01/2027).
+servers:
+  - url: http://localhost/api/v1
+    description: Local Docker Compose (qua Caddy 2)
+  - url: https://{slug}.platform.vn/api/v1
+    description: Production subdomain theo Tenant
+    variables:
+      slug:
+        default: urban-basic
+
+tags:
+  - name: Health
+  - name: Auth
+  - name: Tenants
+  - name: Storefront
+  - name: Cart & Coupons
+  - name: Orders & Payments
+  - name: AI Stylist & Try-On
+  - name: Behavior & Consent
+  - name: Merchant Dashboard
+  - name: Super Admin
+  - name: Webhooks
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    sepayApiKey:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: 'Giá trị: "Apikey <SEPAY_WEBHOOK_API_KEY>" (hoặc dùng HMAC-SHA256 X-SePay-Signature + X-SePay-Timestamp).'
+
+  parameters:
+    TenantSlug:
+      in: header
+      name: X-Tenant-Slug
+      required: false
+      schema: { type: string, example: urban-basic }
+    CorrelationId:
+      in: header
+      name: X-Correlation-Id
+      required: false
+      schema: { type: string, format: uuid }
+    SessionId:
+      in: header
+      name: X-Session-Id
+      required: false
+      schema: { type: string, example: sess_demo_urban_01 }
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [success, error, correlationId, timestamp]
+      properties:
+        success: { type: boolean, const: false }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: OUT_OF_STOCK }
+            message: { type: string, example: "Biến thể UB-SM-TRANG-M chỉ còn 1 sản phẩm khả dụng" }
+            details: { type: object, additionalProperties: true }
+        correlationId: { type: string, format: uuid }
+        timestamp: { type: string, format: date-time }
+
+    RegisterShopRequest:
+      type: object
+      required: [shopName, slug, fullName, phone, email, password]
+      properties:
+        shopName: { type: string, minLength: 2, maxLength: 150, example: Urban Basic }
+        slug: { type: string, pattern: '^[a-z0-9-]+$', minLength: 3, maxLength: 63, example: urban-basic }
+        fullName: { type: string, example: Nguyễn Văn A }
+        phone: { type: string, example: "0912345678" }
+        email: { type: string, format: email, example: admin@urban-basic.local }
+        password: { type: string, minLength: 8 }
+        themePreset: { type: string, enum: [minimal_navy, street_red, earth_beige], default: minimal_navy }
+
+    CreateOrderRequest:
+      type: object
+      required: [items, shippingName, shippingPhone, shippingAddress]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [variantId, qty]
+            properties:
+              variantId: { type: string, format: uuid }
+              qty: { type: integer, minimum: 1 }
+        couponCode: { type: string, nullable: true, example: LINEN10 }
+        shippingName: { type: string, example: Trần Khách Hàng A }
+        shippingPhone: { type: string, example: "0912000001" }
+        shippingAddress: { type: string, example: "Hà Nội" }
+        note: { type: string, nullable: true }
+
+    StylistChatRequest:
+      type: object
+      required: [message, anonSessionId]
+      properties:
+        sessionId: { type: string, format: uuid, nullable: true }
+        anonSessionId: { type: string, example: sess_demo_urban_01 }
+        message: { type: string, maxLength: 1000, example: "Đơn 420k có mã giảm nào và đổi size mấy ngày?" }
+        contextEvents:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            properties:
+              eventType: { type: string }
+              productId: { type: string, format: uuid }
+              size: { type: string }
+
+    UserEventsBatchRequest:
+      type: object
+      required: [sessionId, events]
+      properties:
+        sessionId: { type: string, example: sess_demo_urban_01 }
+        events:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [eventType, occurredAt]
+            properties:
+              eventType:
+                type: string
+                enum: [VIEW_PRODUCT, SELECT_VARIANT, ASK_AI, AR_TRYON, AI_TRYON, ADD_TO_CART, CHECKOUT_ABANDON]
+                description: KHÔNG chấp nhận PURCHASE từ client (BR-BEH-01).
+              productId: { type: string, format: uuid, nullable: true }
+              variantId: { type: string, format: uuid, nullable: true }
+              payload: { type: object, additionalProperties: true }
+              occurredAt: { type: string, format: date-time }
+
+    ConsentRequest:
+      type: object
+      required: [sessionId, consentType, policyVersion, action]
+      properties:
+        sessionId: { type: string }
+        consentType: { type: string, enum: [BEHAVIOR_SESSION, AR_CAMERA_LOCAL, VTON_PHOTO_TEMP] }
+        policyVersion: { type: string, example: v1.0 }
+        action: { type: string, enum: [GRANTED, DENIED, REVOKED] }
+
+    SePayWebhookPayload:
+      type: object
+      required: [id, gateway, transactionDate, accountNumber, transferType, transferAmount]
+      properties:
+        id: { type: integer, example: 92704, description: Khóa chống trùng lặp -> payment_transactions.sepay_tx_id }
+        gateway: { type: string, example: MBBank }
+        transactionDate: { type: string, example: "2026-12-25 14:15:30", description: "YYYY-MM-DD HH:mm:ss (giờ VN)" }
+        accountNumber: { type: string, example: "0900000001" }
+        subAccount: { type: string, nullable: true, example: "" }
+        code: { type: string, nullable: true, example: UB202612001 }
+        content: { type: string, example: "UB202612001 chuyen khoan don hang" }
+        transferType: { type: string, enum: [in, out], example: in }
+        transferAmount: { type: integer, example: 789000 }
+        accumulated: { type: integer, example: 15000000 }
+        referenceCode: { type: string, example: FT26359123456 }
+        description: { type: string, nullable: true }
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Kiểm tra tình trạng kết nối PG, Redis, RustFS, AI Service & độ sâu vton:jobs
+      responses:
+        '200': { description: Hệ thống sẵn sàng }
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Đăng ký tài khoản Customer trong Tenant ngữ cảnh (UC-01)
+      parameters: [{ $ref: '#/components/parameters/TenantSlug' }]
+      responses:
+        '201': { description: Tạo tài khoản thành công }
+        '409': { description: Email đã tồn tại }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Đăng nhập cấp Access JWT (15p) + Refresh Token HttpOnly cookie (7 ngày) (UC-02)
+      responses:
+        '200': { description: Đăng nhập thành công }
+        '401': { description: Sai email hoặc mật khẩu }
+        '403': { description: Tenant SUSPENDED }
+        '429': { description: Sai >= 5 lần / 15 phút }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Làm mới Access JWT bằng Refresh Token rotation (UC-03)
+      responses:
+        '200': { description: Cấp token mới }
+        '401': { description: Refresh token hết hạn/đã thu hồi }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Thu hồi Refresh Token & xóa cookie (UC-03)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Đăng xuất thành công }
+
+  /tenants/register:
+    post:
+      tags: [Tenants]
+      summary: Đăng ký mở cửa hàng & khởi tạo Tenant nguyên tử + seed RLS (UC-05)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterShopRequest' }
+      responses:
+        '201': { description: Khởi tạo Tenant thành công + trả JWT chủ shop }
+        '400': { description: Slug chứa từ khóa hệ thống hoặc DTO lỗi }
+        '409': { description: Slug đã tồn tại (kèm gợi ý slug thay thế) }
+
+  /tenants/current/config:
+    get:
+      tags: [Tenants]
+      summary: Lấy Theme JSONB, tên shop & cấu hình công khai cho Storefront (SCR-03)
+      parameters: [{ $ref: '#/components/parameters/TenantSlug' }]
+      responses:
+        '200': { description: Theme & metadata công khai }
+        '403': { description: TENANT_SUSPENDED }
+
+  /storefront/products:
+    get:
+      tags: [Storefront]
+      summary: Duyệt, lọc & sắp xếp sản phẩm ACTIVE theo Tenant (UC-16)
+      parameters:
+        - { $ref: '#/components/parameters/TenantSlug' }
+        - { in: query, name: category, schema: { type: string } }
+        - { in: query, name: colorFamily, schema: { type: string } }
+        - { in: query, name: arReady, schema: { type: boolean } }
+        - { in: query, name: page, schema: { type: integer, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, default: 20 } }
+      responses:
+        '200': { description: Danh sách phân trang }
+
+  /storefront/search:
+    post:
+      tags: [Storefront]
+      summary: Tìm kiếm kép bge-m3 (1024d) / FashionCLIP (512d) + fallback tsvector (UC-17)
+      parameters: [{ $ref: '#/components/parameters/TenantSlug' }]
+      responses:
+        '200': { description: Top-K sản phẩm kèm score, activeBranch, latencyMs }
+
+  /storefront/products/{slug}:
+    get:
+      tags: [Storefront]
+      summary: Chi tiết PDP, biến thể SKU, size_chart_json & khối Phối cùng còn tồn (UC-16, 17)
+      parameters:
+        - { $ref: '#/components/parameters/TenantSlug' }
+        - { in: path, name: slug, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Chi tiết sản phẩm }
+        '404': { description: Không tìm thấy trong Tenant hiện tại }
+
+  /cart/merge:
+    post:
+      tags: [Cart & Coupons]
+      summary: Gộp giỏ localStorage (Guest) vào DB sau khi đăng nhập Customer (UC-18)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Giỏ hàng đã gộp }
+
+  /coupons/validate:
+    post:
+      tags: [Cart & Coupons]
+      summary: Kiểm tra điều kiện & tính tiền giảm của 1 voucher (UC-19)
+      parameters: [{ $ref: '#/components/parameters/TenantSlug' }]
+      responses:
+        '200': { description: Tiền giảm hợp lệ }
+        '400': { description: Không đủ đơn tối thiểu / hết lượt / hết hạn }
+
+  /orders:
+    get:
+      tags: [Orders & Payments]
+      summary: Lịch sử đơn hàng cá nhân của Customer hiện tại (UC-22)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Danh sách đơn }
+    post:
+      tags: [Orders & Payments]
+      summary: Tạo đơn PENDING, áp tối đa 1 voucher, giữ tồn TTL 15p & sinh VietQR SVG (UC-20, 21)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOrderRequest' }
+      responses:
+        '201': { description: Đơn PENDING + paymentRef + vietqrSvgUrl + expiresAt }
+        '409': { description: OUT_OF_STOCK hoặc COUPON_EXHAUSTED }
+
+  /orders/{id}/cancel:
+    post:
+      tags: [Orders & Payments]
+      summary: Hủy đơn PENDING (nhả giữ kho + hoàn voucher) (UC-23)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Đã hủy }
+        '409': { description: INVALID_ORDER_TRANSITION }
+
+  /orders/{id}/exchange-requests:
+    post:
+      tags: [Orders & Payments]
+      summary: Gửi yêu cầu đổi size trong vòng <= 7 ngày sau COMPLETED (UC-23)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '201': { description: Đã tạo EXCHANGE_REQUESTED }
+        '409': { description: EXCHANGE_WINDOW_EXPIRED }
+
+  /payments/{orderId}/events:
+    get:
+      tags: [Orders & Payments]
+      summary: SSE chờ xác nhận thanh toán VietQR/SePay PAID (fallback polling 3s)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: orderId, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200':
+          description: text/event-stream (events qr_status, paid, partial_mismatch, expired, ping)
+          content:
+            text/event-stream:
+              schema: { type: string }
+
+  /stylist/chat:
+    post:
+      tags: [AI Stylist & Try-On]
+      summary: Chat AI Stylist Ollama + Hybrid RAG (RRF k=60) + Tools — trả SSE (dùng fetch ReadableStream)
+      parameters:
+        - { $ref: '#/components/parameters/TenantSlug' }
+        - { $ref: '#/components/parameters/SessionId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StylistChatRequest' }
+      responses:
+        '200':
+          description: text/event-stream (context, tool_call, token, product_cards, citation, fallback, done)
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '429': { description: GUEST_RATE_LIMITED (15/h) hoặc QUOTA_EXHAUSTED }
+
+  /tryon/vton:
+    post:
+      tags: [AI Stylist & Try-On]
+      summary: Gửi job FASHN VTON v1.5 tự host (multipart ảnh + productId + consentAccepted) (UC-29)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: CACHE_HIT (0 gpu_seconds, 0 trừ quota) }
+        '202': { description: Đã đẩy Redis vton:jobs (QUEUED, tạm giữ 1 quota) }
+        '422': { description: Ảnh mờ (Laplacian) hoặc thiếu vai (MediaPipe) — REJECTED }
+        '429': { description: Hết hạn mức VTON của Tenant }
+
+  /tryon/vton/{jobId}/events:
+    get:
+      tags: [AI Stylist & Try-On]
+      summary: SSE tiến trình FASHN VTON v1.5 (validating, queued, processing, completed, failed/timeout)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: jobId, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200':
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+
+  /tryon/vton/{jobId}/cancel:
+    post:
+      tags: [AI Stylist & Try-On]
+      summary: Hủy job khi còn QUEUED & hoàn 1 lượt quota (UC-30)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: jobId, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Đã hủy & hoàn quota }
+        '409': { description: Job đang PROCESSING hoặc đã hoàn tất }
+
+  /tryon/vton/{jobId}/media:
+    delete:
+      tags: [AI Stylist & Try-On]
+      summary: Xóa ảnh cá nhân & cache SHA-256 ngay lập tức trước TTL 24h (UC-31)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: jobId, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Đã xóa Storage + Redis cache }
+
+  /events/batch:
+    post:
+      tags: [Behavior & Consent]
+      summary: Gửi lô user_events mỗi 5s / 20 events (CHẶN PURCHASE giả từ client) (UC-32)
+      parameters: [{ $ref: '#/components/parameters/TenantSlug' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserEventsBatchRequest' }
+      responses:
+        '202': { description: Đã tiếp nhận lô sự kiện hợp lệ }
+
+  /consents:
+    post:
+      tags: [Behavior & Consent]
+      summary: Ghi nhận Consent điện tử (Luật 91/2025/QH15 Điều 9)
+      parameters: [{ $ref: '#/components/parameters/TenantSlug' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConsentRequest' }
+      responses:
+        '201': { description: Đã lưu consent_logs }
+
+  /webhooks/sepay:
+    post:
+      tags: [Webhooks]
+      summary: Nhận biến động số dư từ SePay (RAW BODY, HMAC/Apikey, Idempotent UNIQUE sepay_tx_id)
+      security: [{ sepayApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SePayWebhookPayload' }
+      responses:
+        '200':
+          description: 'BẮT BUỘC trả {"success": true} trong <= 30s (kể cả khi trùng lặp sepay_tx_id)'
+          content:
+            application/json:
+              example: { success: true }
+        '401': { description: Sai API Key hoặc chữ ký HMAC-SHA256 }
+
+  /merchant/dashboard/overview:
+    get:
+      tags: [Merchant Dashboard]
+      summary: KPI doanh thu, đơn PAID, phễu AI & thanh quota 80/100% (UC-35, 36)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Dữ liệu KPI cô lập theo RLS Tenant }
+
+  /merchant/insights:
+    get:
+      tags: [Merchant Dashboard]
+      summary: Danh sách cụm K-Means (k=2..6), Silhouette & cờ Conversion Gap (UC-34)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Cụm & đề xuất kèm sampleSize }
+
+  /merchant/insights/recompute:
+    post:
+      tags: [Merchant Dashboard]
+      summary: Kích hoạt chạy lại phân tích Time-Decay & K-Means (CPU) (UC-34)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '202': { description: Đang cập nhật dữ liệu }
+
+  /merchant/products:
+    post:
+      tags: [Merchant Dashboard]
+      summary: Tạo sản phẩm cha, biến thể SKU & đồng bộ Dual Embedding (UC-12..14)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Tạo SP thành công }
+
+  /merchant/knowledge:
+    post:
+      tags: [Merchant Dashboard]
+      summary: Upload tài liệu PDF/TXT/MD tri thức RAG theo Tenant (UC-25)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '202': { description: Đã tiếp nhận & đang INDEXING }
+        '422': { description: PDF dạng ảnh scan không có lớp văn bản }
+
+  /merchant/orders/{id}/status:
+    patch:
+      tags: [Merchant Dashboard]
+      summary: Chuyển trạng thái đơn đúng SM-03 (PAID->PACKING->SHIPPING->COMPLETED) (UC-22)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Đã cập nhật & ghi order_status_histories }
+        '409': { description: INVALID_ORDER_TRANSITION }
+
+  /super-admin/tenants:
+    get:
+      tags: [Super Admin]
+      summary: Danh sách Tenant, mức dùng compute/VRAM & trạng thái (KHÔNG trả đơn riêng) (UC-07)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Danh sách Tenant }
+        '403': { description: Chỉ SUPER_ADMIN }
+
+  /super-admin/tenants/{id}/status:
+    patch:
+      tags: [Super Admin]
+      summary: Tạm khóa (SUSPENDED) hoặc kích hoạt Tenant — bắt buộc nhập lý do (UC-08)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Cập nhật & ghi audit_logs }
+        '400': { description: Thiếu reason }
+
+  /super-admin/ai-usage-logs:
+    get:
+      tags: [Super Admin]
+      summary: Truy vấn bảng ai_usage_logs duy nhất (tokens, compute_ms, vram_peak_mb) (UC-35)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Nhật ký tài nguyên tự host (0 cột chi phí USD API) }

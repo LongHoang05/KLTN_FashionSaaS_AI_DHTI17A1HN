@@ -1,0 +1,42 @@
+# Environment & Secrets (NEVER commit real .env files)
+.env
+.env.*
+!.env.example
+!infra/.env.example
+
+# Node / TypeScript / Next.js / NestJS
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.pnpm-store/
+
+# Python / AI / VTON
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Model weights & raw dataset photos (large binaries / PII)
+*.pt
+*.pth
+*.bin
+*.onnx
+*.safetensors
+*.ckpt
+weights/
+dataset/raw_photos/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+pnpm-debug.log*

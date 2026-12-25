@@ -1,0 +1,23 @@
+# =============================================================================
+# DOC-09 v1.0 | docker-compose.gpu-override.yml
+# Chỉ dùng trên máy có NVIDIA GPU + nvidia-container-toolkit (Profile A).
+# =============================================================================
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  vton-worker:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

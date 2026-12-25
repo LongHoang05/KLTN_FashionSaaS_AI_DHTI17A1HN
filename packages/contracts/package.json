@@ -1,0 +1,11 @@
+{
+  "name": "@kltn/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "types": "./sse-events.d.ts",
+  "exports": {
+    "./sse-events": {
+      "types": "./sse-events.d.ts"
+    }
+  }
+}
