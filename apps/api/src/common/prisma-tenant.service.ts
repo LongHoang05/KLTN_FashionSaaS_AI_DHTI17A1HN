@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 
 const UUID_REGEX =
@@ -17,7 +17,7 @@ const UUID_REGEX =
 export class PrismaTenantService implements OnModuleInit, OnModuleDestroy {
   readonly client: PrismaClient;
 
-  constructor(prismaClient?: PrismaClient) {
+  constructor(@Optional() prismaClient?: PrismaClient) {
     this.client = prismaClient ?? new PrismaClient();
   }
 
