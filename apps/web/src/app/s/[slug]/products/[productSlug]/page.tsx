@@ -1,15 +1,33 @@
+import Link from 'next/link';
+import { PdpClient } from '@/components/storefront';
+import { Button, EmptyState } from '@/components/ui';
+import { fetchStoreConfig, fetchStorefrontProductDetail } from '@/lib/storefront-client';
+
 interface ProductDetailPageProps {
   params: Promise<{ slug: string; productSlug: string }>;
+  searchParams: Promise<{ state?: string }>;
 }
 
-export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
-  const { slug, productSlug } = await params;
-  return (
-    <main className="mx-auto max-w-6xl px-4 py-12">
-      <h1 className="text-2xl font-semibold text-primary">
-        SCR-05: Chi tiết sản phẩm ({slug} / {productSlug})
-      </h1>
-      <p className="mt-2 text-sm text-muted-foreground">Phase 0 skeleton — Owner: Trương Huy Đồng.</p>
-    </main>
-  );
+export default async function ProductDetailPage({ params, searchParams }: ProductDetailPageProps) {
+  const [{ slug, productSlug }, query] = await Promise.all([params, searchParams]);
+  const [{ config }, { product }] = await Promise.all([
+    fetchStoreConfig(slug),
+    fetchStorefrontProductDetail(slug, productSlug),
+  ]);
+
+  if (!config || !product) {
+    return (
+      <EmptyState
+        title="Không tìm thấy sản phẩm trong cửa hàng này"
+        description={`Sản phẩm "${productSlug}" không tồn tại hoặc đã ngừng bán tại cửa hàng "${slug}".`}
+        action={
+          <Link href={`/s/${slug}`}>
+            <Button variant="primary">Quay lại trang chủ cửa hàng</Button>
+          </Link>
+        }
+      />
+    );
+  }
+
+  return <PdpClient store={config} product={product} previewState={query.state} />;
 }
