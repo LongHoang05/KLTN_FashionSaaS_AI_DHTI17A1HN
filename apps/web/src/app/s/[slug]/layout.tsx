@@ -14,8 +14,12 @@ export default async function StorefrontLayout({ children, params }: StorefrontL
   const presetTheme =
     config?.preset ?? (slug.toLowerCase() === 'street-vibe' ? 'street-vibe' : 'urban-basic');
   const shopName = config?.name ?? slug;
+  const exchangeWindowDays = config?.exchangeWindowDays ?? (presetTheme === 'street-vibe' ? 3 : 7);
   const shippingPolicyNote =
-    config?.shippingPolicyNote ?? 'Đổi size trong 7 ngày · Thanh toán VietQR tự động';
+    config?.shippingPolicyNote ??
+    (presetTheme === 'street-vibe'
+      ? 'Đồng giá ship 25.000 ₫ · Đổi size nguyên tag trong 3 ngày'
+      : 'Giao nhanh 2–3 ngày · Miễn phí đơn từ 500.000 ₫');
 
   const customThemeStyle: CSSProperties = {};
   const theme = config?.themeConfig;
@@ -30,16 +34,21 @@ export default async function StorefrontLayout({ children, params }: StorefrontL
   }
 
   return (
-    <div data-theme={presetTheme} style={customThemeStyle} className="min-h-screen bg-surface text-foreground">
+    <div
+      data-theme={presetTheme}
+      style={customThemeStyle}
+      className="min-h-screen bg-surface text-foreground"
+    >
       <StorefrontShell
         tenantSlug={slug}
         shopName={shopName}
+        preset={presetTheme}
+        exchangeWindowDays={exchangeWindowDays}
         shippingPolicyNote={shippingPolicyNote}
         contactEmail={config?.contactEmail ?? null}
       >
         {children}
       </StorefrontShell>
-      {/* Slot for SCR-07 AI Stylist FAB/Drawer (Linh) */}
     </div>
   );
 }

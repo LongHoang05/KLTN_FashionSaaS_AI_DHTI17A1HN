@@ -4,20 +4,18 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Camera,
+  Box,
   Check,
-  ChevronRight,
-  MessageSquare,
+  CheckCircle2,
   Ruler,
   ShoppingBag,
   Sparkles,
+  Truck,
 } from 'lucide-react';
 import { ArCameraConsentModal, VtonPhotoConsentCheckbox } from '@/components/consent';
 import {
   AuthQuotaGuardBanner,
-  Badge,
   Button,
-  Card,
   EmptyState,
   Modal,
   ProductDetailSkeleton,
@@ -74,12 +72,13 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
     typeof product.attributes.sub_category === 'string'
       ? product.attributes.sub_category
       : undefined;
-  const materialList = Array.isArray(product.attributes.material)
-    ? product.attributes.material.map(String).join(' / ')
-    : 'Cotton';
 
   if (previewState === 'loading') {
-    return <ProductDetailSkeleton />;
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-8">
+        <ProductDetailSkeleton />
+      </div>
+    );
   }
 
   function handleSelectColor(colorName: string) {
@@ -111,105 +110,133 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
     setTimeout(() => setAddedFeedback(false), 2200);
   }
 
-  const gallerySlots =
-    product.images.length > 0
-      ? product.images
-      : [{ id: 'default-slot', storagePath: '', isPrimary: true, isFlatlay: true, isTryonReady: false, sortOrder: 0 }];
+  // Primary lookbook view + secondary detail angle (matches Stitch SCR-05)
+  const galleryItems: Array<{ id: string; src: string | null; label: string }> = [
+    ...(product.images.length > 0
+      ? product.images.map((img, i) => ({
+          id: img.id,
+          src: img.storagePath,
+          label: i === 0 ? 'Góc chính diện' : `Góc nhìn ${i + 1}`,
+        }))
+      : [{ id: 'primary', src: product.primaryImage, label: 'Góc chính diện' }]),
+    {
+      id: 'editorial-detail',
+      src: null,
+      label: 'Chi tiết phom dáng',
+    },
+  ];
 
+  const activeImage = galleryItems[selectedImageIdx] ?? galleryItems[0];
   const sizeChartEntries = Object.entries(product.sizeChartJson);
-  const displaySizes = ALL_SIZE_ORDER.filter(
-    (s) => availableSizesForColor.has(s) || product.sizeChartJson[s] !== undefined,
-  );
 
   return (
-    <div className="space-y-10 pb-20 md:pb-4">
-      {/* Breadcrumb */}
-      <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        <Link href={`/s/${store.slug}`} className="hover:text-foreground">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-4 py-8 pb-24 sm:px-8 sm:py-10 md:pb-12">
+      {/* Breadcrumb (Matches Stitch SCR-05) */}
+      <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <Link href={`/s/${store.slug}`} className="transition-colors hover:text-foreground">
           Trang chủ
         </Link>
-        <ChevronRight className="h-3.5 w-3.5" />
-        <Link href={`/s/${store.slug}/products?category=${product.category.slug}`} className="hover:text-foreground">
+        <span>/</span>
+        <Link
+          href={`/s/${store.slug}/products?category=${product.category.slug}`}
+          className="transition-colors hover:text-foreground"
+        >
           {product.category.name}
         </Link>
-        <ChevronRight className="h-3.5 w-3.5" />
-        <span className="font-medium text-foreground">{product.name}</span>
+        <span>/</span>
+        <span className="text-foreground">{product.name}</span>
       </nav>
 
-      {/* Main 2-column PDP matching wireframe SCR-05 */}
-      <section className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        {/* Left: Main Gallery + Thumbnails */}
-        <div className="space-y-3">
-          <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg border border-border bg-surface-subtle">
-            <ProductArtwork
-              name={`${product.name} - ${activeVariant?.colorName ?? ''}`}
-              garmentCategory={product.garmentCategory}
-              colorHex={activeVariant?.colorHex ?? product.colors[0]?.hex}
-              subCategory={subCategory}
-            />
-            {showArButton ? (
-              <Badge variant="accent" className="absolute left-3 top-3 px-3 py-1">
-                <Sparkles className="h-3.5 w-3.5" />
-                AR Ready
-              </Badge>
-            ) : null}
-          </div>
-
-          <div className="grid grid-cols-4 gap-3">
-            {gallerySlots.slice(0, 4).map((slot, index) => (
+      {/* 12-Column Editorial Product Detail (Matches Stitch SCR-05) */}
+      <section className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
+        {/* Left: 3:4 Lookbook Gallery with vertical thumbnail rail on desktop */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 lg:col-span-7">
+          <div className="order-2 flex gap-3 sm:order-1 sm:col-span-2 sm:flex-col">
+            {galleryItems.slice(0, 4).map((slot, index) => (
               <button
                 key={slot.id}
                 type="button"
                 onClick={() => setSelectedImageIdx(index)}
-                aria-label={`Xem ảnh ${index + 1}`}
-                className={`aspect-square overflow-hidden rounded-md border transition-colors cursor-pointer ${
+                aria-label={slot.label}
+                className={`aspect-[3/4] w-20 shrink-0 cursor-pointer overflow-hidden rounded-sm bg-surface-subtle transition-opacity sm:w-full ${
                   selectedImageIdx === index
-                    ? 'border-primary ring-2 ring-primary/30'
-                    : 'border-border hover:border-primary/50'
+                    ? 'border-2 border-primary opacity-100'
+                    : 'border border-border opacity-75 hover:opacity-100'
                 }`}
               >
                 <ProductArtwork
-                  name={`Ảnh thu nhỏ ${index + 1}`}
+                  name={slot.label}
                   garmentCategory={product.garmentCategory}
+                  imageSrc={slot.src}
                   colorHex={activeVariant?.colorHex ?? product.colors[0]?.hex}
                   subCategory={subCategory}
-                  className="p-2"
                 />
               </button>
             ))}
           </div>
+
+          <div className="relative order-1 aspect-[3/4] w-full overflow-hidden rounded-md bg-surface-subtle sm:order-2 sm:col-span-10">
+            <ProductArtwork
+              name={`${product.name} — ${activeImage?.label ?? ''}`}
+              garmentCategory={product.garmentCategory}
+              imageSrc={activeImage?.src}
+              colorHex={activeVariant?.colorHex ?? product.colors[0]?.hex}
+              subCategory={subCategory}
+              priority
+            />
+            {showArButton ? (
+              <span
+                role="status"
+                className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-sm bg-accent px-2.5 py-1 font-mono text-xs text-accent-foreground"
+              >
+                <Box className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Hỗ trợ AR</span>
+              </span>
+            ) : null}
+          </div>
         </div>
 
-        {/* Right: Product Info, Variants, Size Chart, Try-on & Single Primary CTA */}
-        <div className="space-y-6">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="outline">{product.category.name}</Badge>
-              <Badge variant="outline">Form {product.fitType}</Badge>
-            </div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              {product.name}
-            </h1>
-            <div className="flex flex-wrap items-baseline gap-3">
-              <span className="text-2xl font-semibold tabular-nums text-primary">
-                {formatVnd(activeVariant?.priceVnd ?? product.minPriceVnd)}
-              </span>
+        {/* Right: Product Info & Actions */}
+        <div className="flex flex-col gap-6 pt-1 lg:col-span-5">
+          {/* Header Meta: SKU + Real-time Stock Dot + Title + Mono Price */}
+          <div className="flex flex-col gap-2 border-b border-border pb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               {activeVariant ? (
-                <span className="font-mono text-xs text-muted-foreground">
+                <span className="font-mono text-xs text-muted-foreground tabular-nums sm:text-sm">
                   SKU: {activeVariant.sku}
                 </span>
               ) : null}
+              <span
+                className={`inline-flex items-center gap-1.5 text-sm font-medium tabular-nums ${
+                  activeVariant && activeVariant.availableQty > 0 ? 'text-success' : 'text-danger'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    activeVariant && activeVariant.availableQty > 0 ? 'bg-success' : 'bg-danger'
+                  }`}
+                />
+                {activeVariant && activeVariant.availableQty > 0
+                  ? `Còn ${activeVariant.availableQty} sản phẩm`
+                  : 'Tạm hết hàng'}
+              </span>
             </div>
+
+            <h1 className="font-display text-2xl font-semibold leading-snug text-foreground sm:text-3xl">
+              {product.name}
+            </h1>
+
+            <p className="pt-1 font-mono text-2xl font-medium tabular-nums text-foreground">
+              {formatVnd(activeVariant?.priceVnd ?? product.minPriceVnd)}
+            </p>
           </div>
 
-          <p className="text-sm leading-relaxed text-muted-foreground">{product.description}</p>
-
-          {/* Color Selector */}
-          {product.colors.length > 0 ? (
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-foreground">
-                Màu sắc: <span className="text-muted-foreground">{selectedColor}</span>
-              </p>
+          {/* Color Selector (if > 1 color) */}
+          {product.colors.length > 1 ? (
+            <div className="flex flex-col gap-2.5">
+              <span className="text-sm font-medium text-foreground">
+                Màu sắc: <span className="font-normal text-muted-foreground">{selectedColor}</span>
+              </span>
               <div className="flex flex-wrap gap-2">
                 {product.colors.map((color) => {
                   const isActive = selectedColor === color.name;
@@ -218,10 +245,10 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
                       key={color.name}
                       type="button"
                       onClick={() => handleSelectColor(color.name)}
-                      className={`inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors cursor-pointer ${
+                      className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors ${
                         isActive
-                          ? 'border-primary bg-surface-subtle text-foreground ring-1 ring-primary'
-                          : 'border-border bg-surface text-muted-foreground hover:text-foreground'
+                          ? 'border-2 border-primary bg-surface-subtle text-primary'
+                          : 'border-border bg-surface text-foreground hover:border-primary/60'
                       }`}
                     >
                       <span
@@ -236,20 +263,22 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
             </div>
           ) : null}
 
-          {/* Size Selector + Size Chart Trigger */}
-          <div className="space-y-2">
+          {/* 5-Column Size Selector (S–XXL, Matches Stitch SCR-05) */}
+          <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-medium text-foreground">
-                Kích cỡ: <span className="text-muted-foreground">{activeVariant?.size ?? '—'}</span>
-              </p>
-              <Button variant="ghost" size="sm" onClick={() => setSizeChartOpen(true)}>
-                <Ruler className="h-4 w-4 text-accent" />
-                <span>Xem bảng size S–XXL</span>
-              </Button>
+              <span className="text-sm font-medium text-foreground">Chọn kích cỡ</span>
+              <button
+                type="button"
+                onClick={() => setSizeChartOpen(true)}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-sm text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
+              >
+                <Ruler className="h-4 w-4" aria-hidden="true" />
+                <span>Hướng dẫn chọn size</span>
+              </button>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              {(displaySizes.length > 0 ? displaySizes : product.sizes).map((size) => {
+            <div className="grid grid-cols-5 gap-2.5" role="radiogroup" aria-label="Kích cỡ">
+              {ALL_SIZE_ORDER.map((size) => {
                 const variant = availableSizesForColor.get(size);
                 const outOfStock = !variant || variant.availableQty <= 0;
                 const isSelected = activeVariant?.size === size;
@@ -258,14 +287,16 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
                   <button
                     key={size}
                     type="button"
+                    role="radio"
+                    aria-checked={isSelected}
                     disabled={outOfStock}
                     onClick={() => setSelectedSize(size)}
-                    className={`min-h-11 min-w-12 rounded-md border px-3 text-sm font-medium transition-colors ${
+                    className={`min-h-11 rounded-md font-mono text-sm transition-colors ${
                       outOfStock
-                        ? 'cursor-not-allowed border-border bg-surface-subtle text-muted-foreground/50 line-through'
+                        ? 'cursor-not-allowed border border-border bg-surface-subtle text-muted-foreground/45 line-through'
                         : isSelected
-                          ? 'cursor-pointer border-primary bg-primary text-primary-foreground'
-                          : 'cursor-pointer border-border bg-surface text-foreground hover:border-primary/60'
+                          ? 'cursor-pointer border-2 border-primary bg-surface-subtle font-semibold text-primary'
+                          : 'cursor-pointer border border-border bg-surface text-foreground hover:border-primary'
                     }`}
                   >
                     {size}
@@ -273,40 +304,14 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
                 );
               })}
             </div>
-
-            <p className="text-xs text-muted-foreground">
-              {activeVariant && activeVariant.availableQty > 0
-                ? `Còn lại: ${activeVariant.availableQty} sản phẩm khả dụng`
-                : 'Biến thể hiện tại tạm hết hàng'}
-            </p>
           </div>
 
-          {/* Try-On Row: AR (Must) + VTON (Should) */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {showArButton ? (
-              <Button variant="accent" onClick={() => setArConsentOpen(true)}>
-                <Camera className="h-4 w-4" />
-                <span>Thử nhanh AR</span>
-              </Button>
-            ) : (
-              <Button variant="outline" disabled>
-                <Camera className="h-4 w-4" />
-                <span>AR chỉ áp dụng cho Áo (TOP)</span>
-              </Button>
-            )}
-
-            <Button variant="outline" onClick={() => setVtonModalOpen(true)}>
-              <Sparkles className="h-4 w-4 text-accent" />
-              <span>AI VTON nét cao</span>
-            </Button>
-          </div>
-
-          {/* Primary CTA Row — STRICTLY 1 Primary CTA */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {/* Primary & Secondary AI/AR CTAs (Max 1 filled Primary CTA — Matches Stitch SCR-05) */}
+          <div className="flex flex-col gap-3 pt-2">
             <Button
               variant="primary"
               size="lg"
-              className="sm:col-span-2"
+              className="w-full"
               disabled={!activeVariant || activeVariant.availableQty <= 0}
               onClick={handleAddToCart}
             >
@@ -323,34 +328,64 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
               )}
             </Button>
 
-            <Link href={`/s/${store.slug}/products`} className="w-full">
-              <Button variant="outline" size="lg" className="w-full">
-                <MessageSquare className="h-4 w-4 text-accent" />
-                <span>Hỏi AI</span>
-              </Button>
-            </Link>
+            <div className="grid grid-cols-2 gap-3">
+              {showArButton ? (
+                <button
+                  type="button"
+                  onClick={() => setArConsentOpen(true)}
+                  className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-accent bg-surface px-4 py-2.5 text-sm font-medium text-accent transition-colors hover:bg-surface-subtle"
+                >
+                  <Box className="h-4 w-4" aria-hidden="true" />
+                  <span>Thử đồ AR</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-md border border-border bg-surface-subtle px-3 py-2.5 text-xs font-medium text-muted-foreground opacity-65"
+                >
+                  <Box className="h-4 w-4" aria-hidden="true" />
+                  <span>AR chỉ cho Áo</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setVtonModalOpen(true)}
+                className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-border bg-surface px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-subtle"
+              >
+                <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
+                <span>Thử đồ AI nét cao</span>
+              </button>
+            </div>
           </div>
 
-          {/* Specs & Shop Policy Strip */}
-          <div className="rounded-md border border-border bg-surface-subtle px-4 py-3 text-xs text-muted-foreground">
-            Form: <strong className="text-foreground">{product.fitType}</strong> · Chất liệu:{' '}
-            <strong className="text-foreground">{materialList}</strong> · Đổi size trong{' '}
-            <strong className="text-foreground">{store.exchangeWindowDays} ngày</strong>
+          {/* Product Details & Shop Policy Checklist */}
+          <div className="flex flex-col gap-3 border-t border-border pt-6 text-sm text-muted-foreground">
+            <p className="leading-relaxed">{product.description}</p>
+            <ul className="flex flex-col gap-2">
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                <span>
+                  Đổi size miễn phí trong {store.exchangeWindowDays} ngày tại cửa hàng hoặc online
+                </span>
+              </li>
+              <li className="flex items-center gap-2">
+                <Truck className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span>{store.shippingPolicyNote}</span>
+              </li>
+            </ul>
           </div>
         </div>
       </section>
 
-      {/* Paired Outfit Recommendations (In-stock only, C_cat + C_color) */}
-      <section aria-label="Gợi ý phối cùng" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-lg font-semibold text-foreground sm:text-xl">
-              Gợi ý phối cùng (Còn hàng)
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Chọn lọc sản phẩm bổ trợ cùng cửa hàng theo độ tương hợp màu sắc & danh mục
-            </p>
-          </div>
+      {/* Horizontal Row: "Phối cùng sản phẩm còn tồn" (Matches Stitch SCR-05) */}
+      <section aria-label="Phối cùng sản phẩm còn tồn" className="mt-4 border-t border-border pt-12">
+        <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-xl font-semibold text-foreground sm:text-2xl">
+            Phối cùng sản phẩm còn tồn
+          </h2>
+          <span className="text-sm text-muted-foreground">Đồng bộ tồn kho theo thời gian thực</span>
         </div>
 
         {product.pairedProducts.length === 0 ? (
@@ -359,43 +394,40 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
             description="Cửa hàng đang cập nhật thêm sản phẩm phối cùng cho mẫu này."
           />
         ) : (
-          <div className="flex gap-4 overflow-x-auto pb-2 md:grid md:grid-cols-4 md:overflow-visible">
+          <div className="flex gap-4 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible lg:grid-cols-4">
             {product.pairedProducts.map((item) => (
               <Link
                 key={item.id}
                 href={`/s/${store.slug}/products/${item.slug}`}
-                className="w-56 shrink-0 md:w-auto"
+                className="group flex w-56 shrink-0 flex-col gap-3 sm:w-auto"
               >
-                <Card className="h-full overflow-hidden transition-colors hover:border-primary/60">
-                  <div className="relative aspect-[3/4] w-full border-b border-border bg-surface-subtle">
-                    <ProductArtwork
-                      name={item.name}
-                      garmentCategory={item.garmentCategory}
-                      colorHex={item.colorHex}
-                    />
-                    <Badge variant="accent" className="absolute right-2.5 top-2.5 tabular-nums">
-                      Score {item.compatibilityScore.toFixed(2)}
-                    </Badge>
-                  </div>
-                  <div className="space-y-1 p-3">
-                    <h3 className="line-clamp-2 text-sm font-semibold text-foreground">
-                      {item.name}
-                    </h3>
-                    <p className="text-sm font-semibold tabular-nums text-primary">
-                      {formatVnd(item.minPriceVnd)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Còn {item.totalAvailableQty} sản phẩm
-                    </p>
-                  </div>
-                </Card>
+                <div className="relative aspect-[3/4] w-full overflow-hidden rounded-sm bg-surface-subtle">
+                  <ProductArtwork
+                    name={item.name}
+                    garmentCategory={item.garmentCategory}
+                    imageSrc={item.primaryImage}
+                    colorHex={item.colorHex}
+                    className="transition-transform duration-300 group-hover:scale-[1.02]"
+                  />
+                  <span className="absolute right-3 top-3 rounded-sm bg-accent px-2 py-0.5 font-mono text-xs text-accent-foreground tabular-nums">
+                    Score {item.compatibilityScore.toFixed(2)}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <h3 className="text-sm font-medium text-foreground transition-colors group-hover:text-primary">
+                    {item.name}
+                  </h3>
+                  <p className="font-mono text-xs text-muted-foreground tabular-nums sm:text-sm">
+                    {formatVnd(item.minPriceVnd)} · Còn {item.totalAvailableQty}
+                  </p>
+                </div>
               </Link>
             ))}
           </div>
         )}
       </section>
 
-      {/* Mobile Sticky Bottom CTA above Bottom Nav (matching wireframe image12.png) */}
+      {/* Mobile Sticky Bottom CTA above Bottom Nav (Matches wireframe image12.png) */}
       <div className="fixed inset-x-0 bottom-14 z-20 border-t border-border bg-surface px-4 py-2.5 shadow-xs md:hidden">
         <div className="grid grid-cols-2 gap-2.5">
           <Button
@@ -418,8 +450,8 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
       <Modal
         open={sizeChartOpen}
         onClose={() => setSizeChartOpen(false)}
-        title="Bảng thông số kích cỡ (S–XXL)"
-        description="Tham khảo chiều cao (cm) và cân nặng (kg) phù hợp với form dáng sản phẩm."
+        title="Hướng dẫn chọn kích cỡ (S–XXL)"
+        description="Tham khảo chiều cao (cm) và cân nặng (kg) phù hợp với phom dáng sản phẩm."
       >
         {sizeChartEntries.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -438,7 +470,7 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
               <tbody className="divide-y divide-border tabular-nums">
                 {sizeChartEntries.map(([sizeKey, range]) => (
                   <tr key={sizeKey} className="bg-surface">
-                    <td className="px-4 py-2.5 font-semibold text-foreground">{sizeKey}</td>
+                    <td className="px-4 py-2.5 font-mono font-semibold text-foreground">{sizeKey}</td>
                     <td className="px-4 py-2.5 text-muted-foreground">
                       {range.h[0]} – {range.h[1]} cm
                     </td>
@@ -477,7 +509,9 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
             title="Cần đăng nhập tài khoản Customer để tạo ảnh VTON"
             description="Tài khoản khách vãng lai có thể dùng AR Overlay miễn phí ngay. Đăng nhập sẽ giữ nguyên giỏ hàng hiện tại của bạn."
             action={
-              <Link href={`/login?next=${encodeURIComponent(`/s/${store.slug}/tryon/vton?product=${product.slug}`)}`}>
+              <Link
+                href={`/login?next=${encodeURIComponent(`/s/${store.slug}/tryon/vton?product=${product.slug}`)}`}
+              >
                 <Button variant="outline" size="sm">
                   Đăng nhập
                 </Button>
@@ -490,7 +524,9 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
             onCancel={() => setVtonModalOpen(false)}
             onConfirm={() => {
               setVtonModalOpen(false);
-              router.push(`/s/${store.slug}/tryon/vton?product=${encodeURIComponent(product.slug)}`);
+              router.push(
+                `/s/${store.slug}/tryon/vton?product=${encodeURIComponent(product.slug)}`,
+              );
             }}
           />
         </div>

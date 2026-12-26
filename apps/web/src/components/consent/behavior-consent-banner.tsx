@@ -57,13 +57,15 @@ export function BehaviorConsentBanner({
     <aside
       role="region"
       aria-label="Cài đặt riêng tư hành vi phiên"
-      className="fixed inset-x-3 bottom-20 z-40 mx-auto max-w-3xl rounded-lg border border-border bg-surface p-4 text-foreground shadow-md md:bottom-4"
+      className="fixed bottom-20 left-3 right-3 z-40 rounded-lg border border-border bg-surface p-4 text-foreground shadow-md md:bottom-6 md:left-8 md:right-auto md:max-w-sm"
     >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3">
         <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-accent" />
-            <h2 className="text-sm font-semibold text-foreground">{CONSENT_1_BEHAVIOR.title}</h2>
+          <div className="flex items-start gap-2">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+            <h2 className="text-sm font-medium leading-snug text-foreground">
+              {CONSENT_1_BEHAVIOR.title}
+            </h2>
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">{CONSENT_1_BEHAVIOR.body}</p>
           {currentAction ? (
@@ -73,7 +75,8 @@ export function BehaviorConsentBanner({
             </p>
           ) : null}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+
+        <div className="flex items-center justify-end gap-2">
           <Button
             variant="outline"
             size="sm"
