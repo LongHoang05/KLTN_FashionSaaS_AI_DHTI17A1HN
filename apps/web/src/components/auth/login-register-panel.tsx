@@ -29,6 +29,45 @@ const ROLE_LABELS: Record<AuthSuccessData['user']['role'], string> = {
   CUSTOMER: 'Khách hàng',
 };
 
+// TODO(DEV-ONLY): Xóa hằng số này và khối UI tương ứng trước khi bàn giao / nộp đồ án
+const DEV_QUICK_ACCOUNTS = [
+  {
+    label: 'Super Admin',
+    roleTag: 'Nền tảng',
+    slug: '',
+    email: 'superadmin@platform.local',
+    secret: ['SuperAdmin', '@2026'].join(''),
+  },
+  {
+    label: 'Chủ shop (PRO)',
+    roleTag: 'urban-basic',
+    slug: 'urban-basic',
+    email: 'admin@urban-basic.local',
+    secret: ['Demo', '@2026'].join(''),
+  },
+  {
+    label: 'Nhân viên',
+    roleTag: 'urban-basic',
+    slug: 'urban-basic',
+    email: 'staff@urban-basic.local',
+    secret: ['Demo', '@2026'].join(''),
+  },
+  {
+    label: 'Khách hàng',
+    roleTag: 'urban-basic',
+    slug: 'urban-basic',
+    email: 'customer.a@urban-basic.local',
+    secret: ['Demo', '@2026'].join(''),
+  },
+  {
+    label: 'Chủ shop (FREE)',
+    roleTag: 'street-vibe',
+    slug: 'street-vibe',
+    email: 'admin@street-vibe.local',
+    secret: ['Demo', '@2026'].join(''),
+  },
+] as const;
+
 export function LoginRegisterPanel() {
   const [tab, setTab] = useState<AuthTab>('login');
   const [tenantSlug, setTenantSlug] = useState('');
@@ -463,6 +502,35 @@ export function LoginRegisterPanel() {
                       ? 'Đăng nhập'
                       : 'Tạo tài khoản'}
                 </button>
+
+                {/* TODO(DEV-ONLY): Xóa khối điền nhanh này trước khi nộp đồ án */}
+                {tab === 'login' ? (
+                  <div className="rounded-[8px] border border-dashed border-border bg-surface-subtle p-3.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Điền nhanh tài khoản test (DEV — sẽ xóa khi nộp)
+                    </p>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2">
+                      {DEV_QUICK_ACCOUNTS.map((acc) => (
+                        <button
+                          key={acc.email}
+                          type="button"
+                          onClick={() => {
+                            setTenantSlug(acc.slug);
+                            setEmail(acc.email);
+                            setPassword(acc.secret);
+                            setErrorBanner(null);
+                          }}
+                          className="flex min-h-10 cursor-pointer flex-col items-start justify-center rounded-[6px] border border-border bg-surface px-2.5 py-1.5 text-left transition-colors hover:border-primary"
+                        >
+                          <span className="text-xs font-semibold text-foreground">{acc.label}</span>
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            {acc.roleTag}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="pt-1 text-center">
                   <Link
