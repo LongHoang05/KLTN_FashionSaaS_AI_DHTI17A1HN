@@ -368,5 +368,19 @@ describe('PlatformService (Super Admin UC-07, UC-08, UC-35)', () => {
         data: expect.objectContaining({ action: 'TENANT_THEME_UPDATED_BY_SUPPORT' }),
       }),
     );
+
+    await expect(
+      service.updateTenantTheme(
+        'aaaaaaaa-0000-0000-0000-000000000001',
+        {
+          colorPrimary: '#18181B',
+          colorAccent: '#0F766E',
+          colorSurface: '#FFFFFF',
+          customCss: '</style><script>alert(1)</script>',
+          reason: 'Thử tải CSS chứa mã độc để kiểm tra bộ lọc bảo mật',
+        },
+        SUPER_ADMIN_ACTOR,
+      ),
+    ).rejects.toThrow(BadRequestException);
   });
 });

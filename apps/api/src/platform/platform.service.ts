@@ -156,6 +156,28 @@ function resolveQuotaAlert(vtonPct: number, llmPct: number): QuotaAlertLevel {
   return 'OK';
 }
 
+const UNSAFE_CSS_PATTERN = /<\/style|<script|@import|javascript:|expression\s*\(|-moz-binding|behavior\s*:/i;
+
+function validateSafeCustomCss(rawCss: string | undefined): string | undefined {
+  if (rawCss === undefined) return undefined;
+  const trimmed = rawCss.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > 32768) {
+    throw new BadRequestException({
+      code: 'VALIDATION_ERROR',
+      message: 'File CSS tùy chỉnh vượt quá giới hạn 32KB',
+    });
+  }
+  if (UNSAFE_CSS_PATTERN.test(trimmed)) {
+    throw new BadRequestException({
+      code: 'UNSAFE_CSS_REJECTED',
+      message:
+        'File CSS chứa cú pháp bị chặn vì lý do bảo mật (@import, <script>, </style>, javascript:, expression()).',
+    });
+  }
+  return trimmed;
+}
+
 function buildSubscriptionSummary(
   sub:
     | {
@@ -1067,6 +1089,9 @@ export class PlatformService {
       heroHeadline: typeof rawTheme.hero_headline === 'string' ? rawTheme.hero_headline : '',
       bannerUrl: typeof rawTheme.banner_url === 'string' ? rawTheme.banner_url : '',
       logoUrl: typeof rawTheme.logo_url === 'string' ? rawTheme.logo_url : '',
+      customCss: typeof rawTheme.custom_css === 'string' ? rawTheme.custom_css : '',
+      customCssFilename:
+        typeof rawTheme.custom_css_filename === 'string' ? rawTheme.custom_css_filename : '',
     };
 
     return {
@@ -1279,6 +1304,8 @@ export class PlatformService {
         ? (existing.themeConfig as Record<string, unknown>)
         : {};
 
+    const safeCustomCss = validateSafeCustomCss(dto.customCss);
+
     const mergedTheme: Prisma.InputJsonObject = {
       ...(prevTheme as Prisma.InputJsonObject),
       color_primary: dto.colorPrimary.toUpperCase(),
@@ -1288,6 +1315,10 @@ export class PlatformService {
       ...(dto.heroHeadline !== undefined ? { hero_headline: dto.heroHeadline.trim() } : {}),
       ...(dto.bannerUrl !== undefined ? { banner_url: dto.bannerUrl.trim() } : {}),
       ...(dto.logoUrl !== undefined ? { logo_url: dto.logoUrl.trim() } : {}),
+      ...(safeCustomCss !== undefined ? { custom_css: safeCustomCss } : {}),
+      ...(dto.customCssFilename !== undefined
+        ? { custom_css_filename: safeCustomCss ? dto.customCssFilename.trim() : '' }
+        : {}),
     };
 
     await this.prismaTenant.runInTenant(tenantId, async (tx) => {
@@ -1305,7 +1336,14 @@ export class PlatformService {
           entityType: 'tenants',
           entityId: tenantId,
           oldValue: prevTheme as Prisma.InputJsonObject,
-          newValue: mergedTheme,
+          newValue: {
+            color_primary: mergedTheme.color_primary,
+            color_accent: mergedTheme.color_accent,
+            color_surface: mergedTheme.color_surface,
+            font_family: mergedTheme.font_family,
+            custom_css_bytes: typeof mergedTheme.custom_css === 'string' ? mergedTheme.custom_css.length : 0,
+            custom_css_filename: mergedTheme.custom_css_filename ?? '',
+          },
           reason: dto.reason.trim(),
         },
       });
@@ -1324,6 +1362,20 @@ export class PlatformService {
         heroHeadline: dto.heroHeadline?.trim() ?? (typeof prevTheme.hero_headline === 'string' ? prevTheme.hero_headline : ''),
         bannerUrl: dto.bannerUrl?.trim() ?? (typeof prevTheme.banner_url === 'string' ? prevTheme.banner_url : ''),
         logoUrl: dto.logoUrl?.trim() ?? (typeof prevTheme.logo_url === 'string' ? prevTheme.logo_url : ''),
+        customCss:
+          safeCustomCss !== undefined
+            ? safeCustomCss
+            : typeof prevTheme.custom_css === 'string'
+              ? prevTheme.custom_css
+              : '',
+        customCssFilename:
+          dto.customCssFilename !== undefined
+            ? safeCustomCss
+              ? dto.customCssFilename.trim()
+              : ''
+            : typeof prevTheme.custom_css_filename === 'string'
+              ? prevTheme.custom_css_filename
+              : '',
       },
     };
   }

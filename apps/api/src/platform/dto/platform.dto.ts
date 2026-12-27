@@ -276,6 +276,21 @@ export class UpdateTenantThemeDto {
   @MaxLength(500)
   logoUrl?: string;
 
+  @ApiPropertyOptional({
+    description: 'Custom CSS riêng cho từng cửa hàng (tối đa 32KB, lưu trong tenants.theme_config.custom_css)',
+    example: ':root { --color-primary: #1B365D; }',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(32768, { message: 'File CSS tùy chỉnh tối đa 32KB (32.768 ký tự)' })
+  customCss?: string;
+
+  @ApiPropertyOptional({ example: 'urban-basic-override.css' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(120)
+  customCssFilename?: string;
+
   @ApiProperty({ example: 'Hỗ trợ chủ cửa hàng đổi màu thương hiệu theo yêu cầu qua hotline' })
   @IsString()
   @MinLength(5, { message: 'Vui lòng nhập lý do hỗ trợ tối thiểu 5 ký tự' })

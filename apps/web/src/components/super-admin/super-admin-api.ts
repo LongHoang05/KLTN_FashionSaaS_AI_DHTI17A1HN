@@ -171,6 +171,8 @@ export interface TenantThemeConfigData {
   heroHeadline: string;
   bannerUrl: string;
   logoUrl: string;
+  customCss: string;
+  customCssFilename: string;
 }
 
 export interface TenantDetailData {
@@ -436,6 +438,8 @@ export function patchTenantThemeAdmin(
     heroHeadline?: string;
     bannerUrl?: string;
     logoUrl?: string;
+    customCss?: string;
+    customCssFilename?: string;
     reason: string;
   },
 ): Promise<{
