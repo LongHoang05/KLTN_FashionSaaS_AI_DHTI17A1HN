@@ -135,3 +135,85 @@ export class QueryAiUsageLogsDto {
   @Max(100)
   limit?: number;
 }
+
+export class UpdatePlanDto {
+  @ApiPropertyOptional({ example: 'Gói Chuyên nghiệp (PRO)' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  name?: string;
+
+  @ApiPropertyOptional({ example: 500 })
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  maxProducts?: number;
+
+  @ApiPropertyOptional({ example: 10 })
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  maxStaff?: number;
+
+  @ApiPropertyOptional({ example: 200 })
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  maxVtonMonthly?: number;
+
+  @ApiPropertyOptional({ example: 12000 })
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  maxGpuSeconds?: number;
+
+  @ApiPropertyOptional({ example: 1000000 })
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  maxLlmTokens?: number;
+
+  @ApiPropertyOptional({ example: 299000 })
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  priceVndMonth?: number;
+
+  @ApiProperty({ example: 'Điều chỉnh định mức VTON theo dung lượng GPU mới' })
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason!: string;
+}
+
+export class CancelVtonJobDto {
+  @ApiProperty({ example: 'Job treo quá 90s do OOM GPU, hủy và hoàn quota' })
+  @IsString()
+  @MinLength(5, { message: 'Vui lòng nhập lý do hủy job tối thiểu 5 ký tự' })
+  @MaxLength(500)
+  reason!: string;
+}
+
+export class ResetOwnerPasswordDto {
+  @ApiProperty({ example: 'TempPass2026' })
+  @IsString()
+  @MinLength(8, { message: 'Mật khẩu mới tối thiểu 8 ký tự' })
+  @MaxLength(128)
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d).+$/, {
+    message: 'Mật khẩu phải gồm cả chữ cái và chữ số',
+  })
+  newPassword!: string;
+
+  @ApiProperty({ example: 'Chủ cửa hàng yêu cầu cấp lại mật khẩu qua hotline' })
+  @IsString()
+  @MinLength(5, { message: 'Vui lòng nhập lý do tối thiểu 5 ký tự' })
+  @MaxLength(500)
+  reason!: string;
+}

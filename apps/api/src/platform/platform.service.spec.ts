@@ -18,16 +18,21 @@ const SUPER_ADMIN_ACTOR: JwtUserPayload = {
 function makeMockPrisma() {
   const tx = {
     $executeRaw: vi.fn(),
-    tenant: { findMany: vi.fn(), update: vi.fn() },
-    vtonJob: { findMany: vi.fn() },
+    tenant: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    vtonJob: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     aiUsageLog: { findMany: vi.fn(), count: vi.fn(), aggregate: vi.fn() },
     auditLog: { findMany: vi.fn(), create: vi.fn() },
-    plan: { findUnique: vi.fn(), create: vi.fn() },
-    subscription: { findFirst: vi.fn(), update: vi.fn(), create: vi.fn() },
+    plan: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    subscription: { findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn(), create: vi.fn() },
+    tenantMember: { findFirst: vi.fn(), count: vi.fn() },
+    user: { update: vi.fn() },
+    refreshToken: { updateMany: vi.fn() },
+    product: { count: vi.fn() },
   };
   const client = {
     $transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
     tenant: { findMany: tx.tenant.findMany, findUnique: vi.fn() },
+    plan: { findMany: vi.fn(), findUnique: vi.fn() },
     vtonJob: tx.vtonJob,
     aiUsageLog: tx.aiUsageLog,
     auditLog: tx.auditLog,
@@ -186,5 +191,80 @@ describe('PlatformService (Super Admin UC-07, UC-08, UC-35)', () => {
         SUPER_ADMIN_ACTOR,
       ),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('cancels a stuck QUEUED VTON job, refunds 1 vtonUsed quota and writes audit_logs', async () => {
+    const { prismaTenant, tx } = makeMockPrisma();
+    tx.vtonJob.findUnique.mockResolvedValue({
+      id: '99999999-0000-0000-0000-000000000001',
+      tenantId: 'aaaaaaaa-0000-0000-0000-000000000001',
+      status: 'QUEUED',
+      quotaReserved: true,
+      quotaRefunded: false,
+    });
+    tx.vtonJob.update.mockResolvedValue({
+      id: '99999999-0000-0000-0000-000000000001',
+      status: 'CANCELLED',
+      quotaRefunded: true,
+    });
+    tx.subscription.findFirst.mockResolvedValue({
+      id: 'sub-1',
+      vtonUsed: 15,
+    });
+
+    const service = new PlatformService(prismaTenant);
+    const result = await service.cancelVtonJob(
+      '99999999-0000-0000-0000-000000000001',
+      { reason: 'Job treo quá 90s trên worker GPU' },
+      SUPER_ADMIN_ACTOR,
+    );
+
+    expect(result.status).toBe('CANCELLED');
+    expect(result.quotaRefunded).toBe(true);
+    expect(tx.subscription.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'sub-1' }, data: { vtonUsed: 14 } }),
+    );
+    expect(tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'VTON_JOB_CANCELLED_BY_ADMIN' }),
+      }),
+    );
+  });
+
+  it('resets tenant owner password, revokes active refresh tokens and logs audit_logs', async () => {
+    const { prismaTenant, client, tx } = makeMockPrisma();
+    client.tenant.findUnique.mockResolvedValue({
+      id: 'aaaaaaaa-0000-0000-0000-000000000001',
+      slug: 'urban-basic',
+    });
+    tx.tenantMember.findFirst.mockResolvedValue({
+      userId: '20000000-0000-0000-0000-000000000002',
+      user: {
+        id: '20000000-0000-0000-0000-000000000002',
+        email: 'admin@urban-basic.local',
+        fullName: 'Nguyễn Chủ Shop A',
+      },
+    });
+
+    const service = new PlatformService(prismaTenant);
+    const res = await service.resetTenantOwnerPassword(
+      'aaaaaaaa-0000-0000-0000-000000000001',
+      { newPassword: 'TempPassword2026', reason: 'Chủ shop quên mật khẩu liên hệ hotline' },
+      SUPER_ADMIN_ACTOR,
+    );
+
+    expect(res.ownerEmail).toBe('admin@urban-basic.local');
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: '20000000-0000-0000-0000-000000000002' },
+        data: { passwordHash: expect.stringMatching(/^scrypt\$/) },
+      }),
+    );
+    expect(tx.refreshToken.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'TENANT_OWNER_PASSWORD_RESET' }),
+      }),
+    );
   });
 });

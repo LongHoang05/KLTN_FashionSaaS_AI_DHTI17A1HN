@@ -6,6 +6,8 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Eye,
+  KeyRound,
   Loader2,
   Plus,
   Search,
@@ -14,13 +16,17 @@ import {
   X,
 } from 'lucide-react';
 import {
+  FALLBACK_AUDIT_LOGS,
   FALLBACK_TENANTS,
   SuperAdminApiError,
   createTenantDirect,
   fetchSuperAdminTenants,
+  fetchTenantDetail,
   patchTenantPlan,
   patchTenantStatus,
+  resetTenantOwnerPasswordAdmin,
   type SuperAdminTenantItem,
+  type TenantDetailData,
 } from './super-admin-api';
 import { SuperAdminShell } from './super-admin-shell';
 
@@ -84,6 +90,19 @@ export function SuperAdminTenantsManager() {
 
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailData, setDetailData] = useState<TenantDetailData | null>(null);
+  const [resetPassValue, setResetPassValue] = useState('');
+  const [resetPassReason, setResetPassReason] = useState('');
+  const [resetSubmitting, setResetSubmitting] = useState(false);
+  const [resetHandoff, setResetHandoff] = useState<{
+    slug: string;
+    email: string;
+    password: string;
+  } | null>(null);
+  const [copiedReset, setCopiedReset] = useState(false);
 
   async function loadTenants() {
     setLoading(true);
@@ -335,6 +354,154 @@ export function SuperAdminTenantsManager() {
     }
   }
 
+  function buildFallbackDetail(tenant: SuperAdminTenantItem): TenantDetailData {
+    const isPro = tenant.planCode === 'PRO';
+    return {
+      id: tenant.id,
+      slug: tenant.slug,
+      name: tenant.name,
+      status: tenant.status,
+      orderPrefix: tenant.orderPrefix,
+      contactEmail: tenant.contactEmail,
+      contactPhone: '0901234567',
+      suspendedReason: tenant.suspendedReason,
+      createdAt: tenant.createdAt,
+      vietqrConfigured: isPro,
+      bankCode: isPro ? 'MB' : null,
+      maskedBankAccount: isPro ? '****8888' : null,
+      plan: {
+        code: tenant.planCode,
+        name: tenant.planName,
+        maxProducts: isPro ? 500 : 50,
+        maxStaff: isPro ? 10 : 2,
+        maxVtonMonthly: tenant.usage.maxVtonMonthly,
+        maxGpuSeconds: tenant.usage.maxGpuSeconds,
+        maxLlmTokens: tenant.usage.maxLlmTokens,
+      },
+      usage: {
+        productCount: isPro ? 24 : 8,
+        staffCount: isPro ? 3 : 1,
+        vtonUsed: tenant.usage.vtonUsed,
+        gpuSecondsUsed: tenant.usage.gpuSecondsUsed,
+        llmTokensUsed: tenant.usage.llmTokensUsed,
+      },
+      owner: {
+        id: `owner-${tenant.slug}`,
+        email: tenant.contactEmail ?? `admin@${tenant.slug}.local`,
+        fullName: `Chủ shop ${tenant.name}`,
+        phone: '0901234567',
+      },
+      recentAuditLogs: FALLBACK_AUDIT_LOGS.filter((l) => l.tenantSlug === tenant.slug).map((l) => ({
+        id: l.id,
+        action: l.action,
+        actorRole: l.actorRole,
+        reason: l.reason,
+        createdAt: l.createdAt,
+      })),
+    };
+  }
+
+  async function openTenantDetail(tenant: SuperAdminTenantItem) {
+    setDetailOpen(true);
+    setDetailLoading(true);
+    setDetailData(null);
+    setResetPassValue('');
+    setResetPassReason('');
+    setResetHandoff(null);
+    setCopiedReset(false);
+
+    try {
+      if (isPreviewMode) {
+        setDetailData(buildFallbackDetail(tenant));
+      } else {
+        const res = await fetchTenantDetail(tenant.id);
+        setDetailData(res);
+      }
+    } catch {
+      setDetailData(buildFallbackDetail(tenant));
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function handleResetOwnerPassword(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!detailData) return;
+
+    const cleanReason = resetPassReason.trim();
+    if (resetPassValue.length < 8) {
+      setFeedback({ kind: 'err', text: 'Mật khẩu tạm phải có tối thiểu 8 ký tự.' });
+      return;
+    }
+    if (cleanReason.length < 5) {
+      setFeedback({ kind: 'err', text: 'Vui lòng nhập lý do cấp lại mật khẩu (tối thiểu 5 ký tự).' });
+      return;
+    }
+
+    setResetSubmitting(true);
+    setFeedback(null);
+
+    try {
+      if (isPreviewMode) {
+        setResetHandoff({
+          slug: detailData.slug,
+          email: detailData.owner?.email ?? `admin@${detailData.slug}.local`,
+          password: resetPassValue,
+        });
+        setFeedback({
+          kind: 'ok',
+          text: `Đã cấp lại mật khẩu tạm cho chủ shop ${detailData.name} (chế độ xem trước).`,
+        });
+      } else {
+        const res = await resetTenantOwnerPasswordAdmin(detailData.id, {
+          newPassword: resetPassValue,
+          reason: cleanReason,
+        });
+        setResetHandoff({
+          slug: res.tenantSlug,
+          email: res.ownerEmail,
+          password: resetPassValue,
+        });
+        const refreshed = await fetchTenantDetail(detailData.id);
+        setDetailData(refreshed);
+        setFeedback({
+          kind: 'ok',
+          text: `Đã đặt lại mật khẩu tạm và thu hồi phiên đăng nhập cũ của chủ shop ${detailData.name}.`,
+        });
+      }
+      setResetPassValue('');
+      setResetPassReason('');
+      setCopiedReset(false);
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text:
+          err instanceof SuperAdminApiError
+            ? err.message
+            : 'Không thể cấp lại mật khẩu cho chủ cửa hàng.',
+      });
+    } finally {
+      setResetSubmitting(false);
+    }
+  }
+
+  async function copyResetHandoff() {
+    if (!resetHandoff) return;
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+    const text = [
+      `Thông tin đăng nhập mới (cấp lại bởi Super Admin):`,
+      `- Link đăng nhập: ${origin}/login (ô cửa hàng nhập: ${resetHandoff.slug})`,
+      `- Email: ${resetHandoff.email}`,
+      `- Mật khẩu tạm: ${resetHandoff.password}`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedReset(true);
+    } catch {
+      setCopiedReset(false);
+    }
+  }
+
   return (
     <SuperAdminShell
       title="Quản lý cửa hàng (Tenants)"
@@ -471,7 +638,13 @@ export function SuperAdminTenantsManager() {
               {filtered.map((tenant) => (
                 <tr key={tenant.id} className="hover:bg-surface-subtle/60">
                   <td className="px-4 py-4">
-                    <p className="font-semibold text-foreground">{tenant.name}</p>
+                    <button
+                      type="button"
+                      onClick={() => void openTenantDetail(tenant)}
+                      className="cursor-pointer text-left font-semibold text-foreground underline-offset-4 hover:underline"
+                    >
+                      {tenant.name}
+                    </button>
                     <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                       /s/{tenant.slug} · {tenant.orderPrefix}
                       {tenant.contactEmail ? ` · ${tenant.contactEmail}` : ''}
@@ -534,6 +707,14 @@ export function SuperAdminTenantsManager() {
                   </td>
                   <td className="px-4 py-4 text-right">
                     <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void openTenantDetail(tenant)}
+                        className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[6px] border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle"
+                      >
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        Chi tiết
+                      </button>
                       {tenant.status === 'PROVISIONING' ? (
                         <>
                           <button
@@ -948,6 +1129,273 @@ export function SuperAdminTenantsManager() {
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Slide-over Drawer: Tenant Detail & Owner Password Reset */}
+      {detailOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tenant-detail-title"
+          className="fixed inset-0 z-50 flex justify-end bg-foreground/40"
+        >
+          <div className="flex h-full w-full max-w-xl flex-col border-l border-border bg-surface shadow-md">
+            <div className="flex items-center justify-between border-b border-border px-6 py-4">
+              <div>
+                <h2 id="tenant-detail-title" className="text-base font-semibold text-foreground">
+                  {detailData ? `Hồ sơ cửa hàng · ${detailData.name}` : 'Đang tải hồ sơ cửa hàng'}
+                </h2>
+                {detailData ? (
+                  <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                    /s/{detailData.slug} · Mã đơn {detailData.orderPrefix} · Gói {detailData.plan.code}
+                  </p>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailOpen(false)}
+                aria-label="Đóng ngăn chi tiết"
+                className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground hover:bg-surface-subtle"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+              {detailLoading || !detailData ? (
+                <div className="flex items-center justify-center gap-2 py-20 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  Đang tải dữ liệu định mức và bảo mật...
+                </div>
+              ) : (
+                <>
+                  {/* Usage vs Plan Limits */}
+                  <section className="rounded-[8px] border border-border bg-surface-subtle p-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Mức sử dụng so với gói {detailData.plan.code}
+                      </h3>
+                      <span className="rounded-[4px] border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-foreground">
+                        {detailData.status}
+                      </span>
+                    </div>
+                    <div className="mt-3.5 grid grid-cols-2 gap-3 text-xs">
+                      {[
+                        {
+                          label: 'Sản phẩm',
+                          used: detailData.usage.productCount,
+                          max: detailData.plan.maxProducts,
+                        },
+                        {
+                          label: 'Nhân sự cửa hàng',
+                          used: detailData.usage.staffCount,
+                          max: detailData.plan.maxStaff,
+                        },
+                        {
+                          label: 'VTON tháng này',
+                          used: detailData.usage.vtonUsed,
+                          max: detailData.plan.maxVtonMonthly,
+                        },
+                        {
+                          label: 'GPU giây / tháng',
+                          used: detailData.usage.gpuSecondsUsed,
+                          max: detailData.plan.maxGpuSeconds,
+                        },
+                      ].map((metric) => {
+                        const pct =
+                          metric.max > 0 ? Math.min(100, Math.round((metric.used / metric.max) * 100)) : 0;
+                        return (
+                          <div
+                            key={metric.label}
+                            className="rounded-[6px] border border-border bg-surface p-3"
+                          >
+                            <div className="flex items-center justify-between text-muted-foreground">
+                              <span>{metric.label}</span>
+                              <span className="font-semibold tabular-nums text-foreground">
+                                {metric.used.toLocaleString('vi-VN')}/
+                                {metric.max.toLocaleString('vi-VN')}
+                              </span>
+                            </div>
+                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-border">
+                              <div
+                                className={`h-full rounded-full ${
+                                  pct >= 100 ? 'bg-danger' : pct >= 80 ? 'bg-warning' : 'bg-accent'
+                                }`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-3 text-xs tabular-nums text-muted-foreground">
+                      LLM Tokens: {detailData.usage.llmTokensUsed.toLocaleString('vi-VN')} /{' '}
+                      {detailData.plan.maxLlmTokens.toLocaleString('vi-VN')}
+                    </p>
+                  </section>
+
+                  {/* VietQR Payment Readiness (No Private Orders / Zero Secrets) */}
+                  <section className="rounded-[8px] border border-border bg-surface p-4">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Trạng thái thanh toán VietQR
+                    </h3>
+                    <div className="mt-2 flex items-center justify-between text-sm">
+                      <span className="text-foreground">
+                        {detailData.vietqrConfigured
+                          ? `Đã cấu hình ${detailData.bankCode ?? 'Ngân hàng'} · ${detailData.maskedBankAccount ?? '****'}`
+                          : 'Chưa cấu hình tài khoản ngân hàng nhận tiền'}
+                      </span>
+                      <span
+                        className={`rounded-[4px] px-2 py-0.5 text-xs font-medium ${
+                          detailData.vietqrConfigured
+                            ? 'bg-success/10 text-success'
+                            : 'bg-warning/15 text-warning'
+                        }`}
+                      >
+                        {detailData.vietqrConfigured ? 'Sẵn sàng' : 'Chưa bật'}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      Super Admin chỉ xem trạng thái kỹ thuật và số tài khoản đã ẩn — tuyệt đối
+                      không truy cập đơn hàng hay dữ liệu khách mua riêng của shop.
+                    </p>
+                  </section>
+
+                  {/* Owner Profile & Password Reset */}
+                  <section className="rounded-[8px] border border-border bg-surface p-4">
+                    <div className="flex items-center gap-2">
+                      <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Tài khoản chủ cửa hàng &amp; Cấp lại mật khẩu tạm
+                      </h3>
+                    </div>
+
+                    {detailData.owner ? (
+                      <div className="mt-2.5 rounded-[6px] bg-surface-subtle p-3 text-xs">
+                        <p className="font-semibold text-foreground">{detailData.owner.fullName}</p>
+                        <p className="mt-0.5 font-mono text-muted-foreground">
+                          {detailData.owner.email}
+                          {detailData.owner.phone ? ` · ${detailData.owner.phone}` : ''}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Chưa tìm thấy thành viên TENANT_ADMIN đang hoạt động.
+                      </p>
+                    )}
+
+                    {resetHandoff ? (
+                      <div className="mt-3 space-y-2.5 rounded-[6px] border border-success/40 bg-success/5 p-3.5 text-xs">
+                        <p className="font-medium text-success">
+                          Đã cấp lại mật khẩu tạm và thu hồi toàn bộ phiên đăng nhập cũ:
+                        </p>
+                        <div className="space-y-1 font-mono text-foreground">
+                          <p>Đăng nhập: /login (slug: {resetHandoff.slug})</p>
+                          <p>Email: {resetHandoff.email}</p>
+                          <p>Mật khẩu tạm: {resetHandoff.password}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void copyResetHandoff()}
+                          className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[6px] bg-primary px-3 text-xs font-medium text-primary-foreground"
+                        >
+                          {copiedReset ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                          {copiedReset ? 'Đã sao chép thông tin đăng nhập' : 'Sao chép gửi chủ shop'}
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {detailData.owner ? (
+                      <form onSubmit={handleResetOwnerPassword} className="mt-3 space-y-3">
+                        <div>
+                          <label
+                            htmlFor="resetOwnerPass"
+                            className="block text-xs font-medium text-foreground"
+                          >
+                            Mật khẩu tạm mới (tối thiểu 8 ký tự, gồm chữ và số)
+                          </label>
+                          <input
+                            id="resetOwnerPass"
+                            type="text"
+                            required
+                            minLength={8}
+                            value={resetPassValue}
+                            onChange={(e) => setResetPassValue(e.target.value)}
+                            placeholder="ResetPass2026"
+                            className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-3 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="resetOwnerReason"
+                            className="block text-xs font-medium text-foreground"
+                          >
+                            Lý do cấp lại mật khẩu (lưu audit_logs)
+                          </label>
+                          <input
+                            id="resetOwnerReason"
+                            type="text"
+                            required
+                            minLength={5}
+                            value={resetPassReason}
+                            onChange={(e) => setResetPassReason(e.target.value)}
+                            placeholder="Ví dụ: Chủ shop quên mật khẩu, đã xác minh qua SĐT"
+                            className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-3 text-sm text-foreground focus:border-primary focus:outline-none"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={resetSubmitting}
+                          className="min-h-11 w-full cursor-pointer rounded-[6px] bg-primary px-4 text-xs font-medium text-primary-foreground disabled:opacity-60"
+                        >
+                          {resetSubmitting
+                            ? 'Đang đặt lại mật khẩu...'
+                            : 'Đặt lại mật khẩu & Thu hồi phiên cũ'}
+                        </button>
+                      </form>
+                    ) : null}
+                  </section>
+
+                  {/* Recent Tenant Audit Logs */}
+                  <section className="rounded-[8px] border border-border bg-surface p-4">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Nhật ký kiểm toán gần nhất ({detailData.recentAuditLogs.length})
+                    </h3>
+                    {detailData.recentAuditLogs.length === 0 ? (
+                      <p className="mt-2.5 text-xs text-muted-foreground">
+                        Chưa có bản ghi kiểm toán nào cho cửa hàng này.
+                      </p>
+                    ) : (
+                      <ul className="mt-3 divide-y divide-border text-xs">
+                        {detailData.recentAuditLogs.map((log) => (
+                          <li key={log.id} className="py-2.5 first:pt-0 last:pb-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono font-medium text-foreground">
+                                {log.action}
+                              </span>
+                              <span className="tabular-nums text-muted-foreground">
+                                {new Date(log.createdAt).toLocaleString('vi-VN', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  day: '2-digit',
+                                  month: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-muted-foreground">
+                              {log.actorRole}
+                              {log.reason ? ` · ${log.reason}` : ''}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                </>
+              )}
+            </div>
           </div>
         </div>
       ) : null}

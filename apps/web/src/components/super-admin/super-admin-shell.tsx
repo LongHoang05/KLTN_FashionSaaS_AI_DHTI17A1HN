@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { Activity, Building2, Cpu, Home, LogIn, ShieldCheck } from 'lucide-react';
+import { Activity, Building2, Cpu, Home, Layers, LogIn, ShieldCheck } from 'lucide-react';
 
 const NAV_ITEMS = [
   {
@@ -17,8 +17,13 @@ const NAV_ITEMS = [
     icon: Building2,
   },
   {
+    href: '/super-admin/plans',
+    label: 'Gói & Hạn mức',
+    icon: Layers,
+  },
+  {
     href: '/super-admin/ai-logs',
-    label: 'Nhật ký AI & Kiểm toán',
+    label: 'Tài nguyên AI & Kiểm toán',
     icon: Cpu,
   },
 ] as const;

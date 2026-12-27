@@ -114,6 +114,81 @@ export interface AuditLogItem {
   createdAt: string;
 }
 
+export interface PlatformPlanItem {
+  id: string;
+  code: string;
+  name: string;
+  maxProducts: number;
+  maxStaff: number;
+  maxVtonMonthly: number;
+  maxGpuSeconds: number;
+  maxLlmTokens: number;
+  priceVndMonth: number;
+  isActive: boolean;
+  tenantCount: number;
+  updatedAt: string;
+}
+
+export interface VtonJobMonitorItem {
+  id: string;
+  tenantId: string;
+  tenantSlug: string;
+  tenantName: string;
+  status: string;
+  isCacheHit: boolean;
+  quotaReserved: boolean;
+  quotaRefunded: boolean;
+  computeMs: number;
+  vramPeakMb: number;
+  errorReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TenantDetailData {
+  id: string;
+  slug: string;
+  name: string;
+  status: string;
+  orderPrefix: string;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  suspendedReason: string | null;
+  createdAt: string;
+  vietqrConfigured: boolean;
+  bankCode: string | null;
+  maskedBankAccount: string | null;
+  plan: {
+    code: string;
+    name: string;
+    maxProducts: number;
+    maxStaff: number;
+    maxVtonMonthly: number;
+    maxGpuSeconds: number;
+    maxLlmTokens: number;
+  };
+  usage: {
+    productCount: number;
+    staffCount: number;
+    vtonUsed: number;
+    gpuSecondsUsed: number;
+    llmTokensUsed: number;
+  };
+  owner: {
+    id: string;
+    email: string;
+    fullName: string;
+    phone: string | null;
+  } | null;
+  recentAuditLogs: Array<{
+    id: string;
+    action: string;
+    actorRole: string;
+    reason: string | null;
+    createdAt: string;
+  }>;
+}
+
 export class SuperAdminApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -245,6 +320,128 @@ export function fetchAuditLogs(limit = 50): Promise<AuditLogItem[]> {
     method: 'GET',
   });
 }
+
+export function fetchPlans(): Promise<PlatformPlanItem[]> {
+  return requestSuperAdmin<PlatformPlanItem[]>('/api/v1/super-admin/plans', { method: 'GET' });
+}
+
+export function patchPlanConfig(
+  planId: string,
+  payload: {
+    name?: string;
+    maxProducts?: number;
+    maxStaff?: number;
+    maxVtonMonthly?: number;
+    maxGpuSeconds?: number;
+    maxLlmTokens?: number;
+    priceVndMonth?: number;
+    reason: string;
+  },
+): Promise<PlatformPlanItem> {
+  return requestSuperAdmin<PlatformPlanItem>(`/api/v1/super-admin/plans/${planId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchVtonJobs(status?: string, limit = 50): Promise<VtonJobMonitorItem[]> {
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (status) qs.set('status', status);
+  return requestSuperAdmin<VtonJobMonitorItem[]>(
+    `/api/v1/super-admin/vton-jobs?${qs.toString()}`,
+    { method: 'GET' },
+  );
+}
+
+export function cancelVtonJobAdmin(
+  jobId: string,
+  payload: { reason: string },
+): Promise<{ id: string; status: string; quotaRefunded: boolean }> {
+  return requestSuperAdmin(`/api/v1/super-admin/vton-jobs/${jobId}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchTenantDetail(tenantId: string): Promise<TenantDetailData> {
+  return requestSuperAdmin<TenantDetailData>(`/api/v1/super-admin/tenants/${tenantId}/detail`, {
+    method: 'GET',
+  });
+}
+
+export function resetTenantOwnerPasswordAdmin(
+  tenantId: string,
+  payload: { newPassword: string; reason: string },
+): Promise<{ tenantSlug: string; ownerEmail: string; ownerName: string }> {
+  return requestSuperAdmin(`/api/v1/super-admin/tenants/${tenantId}/reset-owner-password`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export const FALLBACK_PLANS: PlatformPlanItem[] = [
+  {
+    id: '10000000-0000-0000-0000-000000000001',
+    code: 'FREE',
+    name: 'Gói Miễn phí (Khởi đầu)',
+    maxProducts: 50,
+    maxStaff: 2,
+    maxVtonMonthly: 20,
+    maxGpuSeconds: 1200,
+    maxLlmTokens: 100000,
+    priceVndMonth: 0,
+    isActive: true,
+    tenantCount: 1,
+    updatedAt: '2026-12-26T00:00:00.000Z',
+  },
+  {
+    id: '10000000-0000-0000-0000-000000000002',
+    code: 'PRO',
+    name: 'Gói Chuyên nghiệp (Pro)',
+    maxProducts: 500,
+    maxStaff: 10,
+    maxVtonMonthly: 200,
+    maxGpuSeconds: 12000,
+    maxLlmTokens: 1000000,
+    priceVndMonth: 299000,
+    isActive: true,
+    tenantCount: 1,
+    updatedAt: '2026-12-26T00:00:00.000Z',
+  },
+];
+
+export const FALLBACK_VTON_JOBS: VtonJobMonitorItem[] = [
+  {
+    id: 'vton-demo-01',
+    tenantId: 'aaaaaaaa-0000-0000-0000-000000000001',
+    tenantSlug: 'urban-basic',
+    tenantName: 'Urban Basic',
+    status: 'QUEUED',
+    isCacheHit: false,
+    quotaReserved: true,
+    quotaRefunded: false,
+    computeMs: 0,
+    vramPeakMb: 0,
+    errorReason: null,
+    createdAt: '2026-12-27T13:10:00.000Z',
+    updatedAt: '2026-12-27T13:10:00.000Z',
+  },
+  {
+    id: 'vton-demo-02',
+    tenantId: 'aaaaaaaa-0000-0000-0000-000000000001',
+    tenantSlug: 'urban-basic',
+    tenantName: 'Urban Basic',
+    status: 'COMPLETED',
+    isCacheHit: false,
+    quotaReserved: true,
+    quotaRefunded: false,
+    computeMs: 14820,
+    vramPeakMb: 6340,
+    errorReason: null,
+    createdAt: '2026-12-27T12:42:11.000Z',
+    updatedAt: '2026-12-27T12:42:26.000Z',
+  },
+];
 
 // Seed-aligned fallback preview state used ONLY when API/PostgreSQL is offline or unauthenticated
 export const FALLBACK_TENANTS: SuperAdminTenantItem[] = [

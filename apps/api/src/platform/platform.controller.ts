@@ -20,9 +20,12 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import type { RequestWithCorrelationId } from '../common/correlation-id.middleware.js';
 import {
+  CancelVtonJobDto,
   CreateTenantByAdminDto,
   QueryAiUsageLogsDto,
   QueryTenantsDto,
+  ResetOwnerPasswordDto,
+  UpdatePlanDto,
   UpdateTenantPlanDto,
   UpdateTenantStatusDto,
 } from './dto/platform.dto.js';
@@ -113,6 +116,78 @@ export class PlatformController {
       tenantId,
       Number.isFinite(parsedLimit) ? parsedLimit : 50,
     );
+    return { success: true, data, correlationId: req.correlationId ?? '' };
+  }
+
+  @Get('plans')
+  @ApiOperation({ summary: 'Danh sách gói thuê bao FREE/PRO và định mức tài nguyên' })
+  async listPlans(
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<Awaited<ReturnType<PlatformService['listPlans']>>>> {
+    const data = await this.platformService.listPlans();
+    return { success: true, data, correlationId: req.correlationId ?? '' };
+  }
+
+  @Patch('plans/:id')
+  @ApiOperation({ summary: 'Cập nhật định mức gói thuê bao & ghi audit_logs' })
+  async updatePlan(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdatePlanDto,
+    @CurrentUser() user: JwtUserPayload,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<Awaited<ReturnType<PlatformService['updatePlan']>>>> {
+    const data = await this.platformService.updatePlan(id, dto, user);
+    return { success: true, data, correlationId: req.correlationId ?? '' };
+  }
+
+  @Get('vton-jobs')
+  @ApiOperation({ summary: 'Danh sách hàng đợi GPU FASHN VTON v1.5 toàn nền tảng' })
+  async listVtonJobs(
+    @Query('status') status: string | undefined,
+    @Query('limit') limit: string | undefined,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<Awaited<ReturnType<PlatformService['listVtonJobs']>>>> {
+    const parsedLimit = limit ? Number(limit) : 50;
+    const data = await this.platformService.listVtonJobs(
+      status,
+      Number.isFinite(parsedLimit) ? parsedLimit : 50,
+    );
+    return { success: true, data, correlationId: req.correlationId ?? '' };
+  }
+
+  @Post('vton-jobs/:id/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Hủy job VTON bị treo & hoàn lại 1 lượt quota cho cửa hàng' })
+  async cancelVtonJob(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CancelVtonJobDto,
+    @CurrentUser() user: JwtUserPayload,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<Awaited<ReturnType<PlatformService['cancelVtonJob']>>>> {
+    const data = await this.platformService.cancelVtonJob(id, dto, user);
+    return { success: true, data, correlationId: req.correlationId ?? '' };
+  }
+
+  @Get('tenants/:id/detail')
+  @ApiOperation({ summary: 'Xem chi tiết tổng hợp tài nguyên, VietQR & audit của 1 cửa hàng' })
+  async getTenantDetail(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<Awaited<ReturnType<PlatformService['getTenantDetail']>>>> {
+    const data = await this.platformService.getTenantDetail(id);
+    return { success: true, data, correlationId: req.correlationId ?? '' };
+  }
+
+  @Post('tenants/:id/reset-owner-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cấp lại mật khẩu tạm cho chủ cửa hàng & thu hồi phiên cũ' })
+  async resetTenantOwnerPassword(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ResetOwnerPasswordDto,
+    @CurrentUser() user: JwtUserPayload,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<Awaited<ReturnType<PlatformService['resetTenantOwnerPassword']>>>> {
+    const data = await this.platformService.resetTenantOwnerPassword(id, dto, user);
     return { success: true, data, correlationId: req.correlationId ?? '' };
   }
 }
