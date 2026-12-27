@@ -1,0 +1,223 @@
+import { Transform, Type } from 'class-transformer';
+import {
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsHexColor,
+  IsInt,
+  IsNotEmpty,
+  IsObject,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+  ValidateNested,
+} from 'class-validator';
+import { ColorFamily, FitType, GarmentCategory, ProductStatus } from '@prisma/client';
+
+const SLUG_PATTERN = /^[a-z0-9-]+$/;
+
+export class ListStorefrontProductsQueryDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(63)
+  slug?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(120)
+  category?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsEnum(ColorFamily)
+  colorFamily?: ColorFamily;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsEnum(GarmentCategory)
+  garmentCategory?: GarmentCategory;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @Transform(({ value }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return value;
+  })
+  @IsBoolean()
+  arReady?: boolean;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(120)
+  q?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  sort?: 'newest' | 'price_asc' | 'price_desc';
+
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit?: number;
+}
+
+export class CreateCategoryDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  @Matches(SLUG_PATTERN, { message: 'slug chỉ được chứa chữ thường, số và dấu gạch ngang.' })
+  slug!: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsUUID()
+  parentId?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  sortOrder?: number;
+}
+
+export class CreateVariantInputDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  sku!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  colorName!: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsHexColor()
+  colorHex?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(16)
+  size!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1000)
+  priceVnd!: number;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  onHandQty?: number;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  lowStockThreshold?: number;
+}
+
+export class CreateMerchantProductDto {
+  @IsUUID()
+  categoryId!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  name!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
+  @Matches(SLUG_PATTERN, { message: 'slug chỉ được chứa chữ thường, số và dấu gạch ngang.' })
+  slug!: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  description?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsEnum(GarmentCategory)
+  garmentCategory?: GarmentCategory;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsEnum(ColorFamily)
+  colorFamily?: ColorFamily;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsEnum(FitType)
+  fitType?: FitType;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsEnum(ProductStatus)
+  status?: ProductStatus;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  attributes?: Record<string, unknown>;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  sizeChartJson?: Record<string, unknown>;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CreateVariantInputDto)
+  variants?: CreateVariantInputDto[];
+}
+
+export class UpdateMerchantProductDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsUUID()
+  categoryId?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  name?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  description?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsEnum(GarmentCategory)
+  garmentCategory?: GarmentCategory;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsEnum(ColorFamily)
+  colorFamily?: ColorFamily;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsEnum(FitType)
+  fitType?: FitType;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsEnum(ProductStatus)
+  status?: ProductStatus;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  attributes?: Record<string, unknown>;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  sizeChartJson?: Record<string, unknown>;
+}
