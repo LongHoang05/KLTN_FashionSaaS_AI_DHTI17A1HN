@@ -77,9 +77,9 @@ export function SuperAdminShell({ title, subtitle, children, action }: SuperAdmi
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-[1440px] grid-cols-1 lg:grid-cols-12">
-        {/* Sidebar */}
-        <aside className="border-b border-border bg-surface lg:col-span-3 lg:min-h-[calc(100vh-64px)] lg:border-b-0 lg:border-r xl:col-span-2">
+      <div className="mx-auto grid max-w-[1440px] grid-cols-1 lg:grid-cols-12 lg:items-start">
+        {/* Sidebar — fixed/sticky below top bar */}
+        <aside className="sticky top-16 z-20 border-b border-border bg-surface lg:col-span-3 lg:h-[calc(100vh-64px)] lg:overflow-y-auto lg:border-b-0 lg:border-r xl:col-span-2">
           <nav
             aria-label="Điều hướng Super Admin"
             className="flex gap-1.5 overflow-x-auto px-4 py-3 lg:flex-col lg:px-3 lg:py-6"
