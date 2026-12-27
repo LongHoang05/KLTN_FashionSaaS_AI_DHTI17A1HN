@@ -2,7 +2,17 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, ShoppingBag, Store } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  Store,
+} from 'lucide-react';
 import {
   ApiClientError,
   loginAccount,
@@ -11,11 +21,6 @@ import {
 } from './auth-api';
 
 type AuthTab = 'login' | 'register';
-
-const QUICK_SHOPS = [
-  { slug: 'urban-basic', label: 'Urban Basic' },
-  { slug: 'street-vibe', label: 'Street Vibe' },
-] as const;
 
 const ROLE_LABELS: Record<AuthSuccessData['user']['role'], string> = {
   SUPER_ADMIN: 'Quản trị nền tảng',
@@ -26,7 +31,7 @@ const ROLE_LABELS: Record<AuthSuccessData['user']['role'], string> = {
 
 export function LoginRegisterPanel() {
   const [tab, setTab] = useState<AuthTab>('login');
-  const [tenantSlug, setTenantSlug] = useState('urban-basic');
+  const [tenantSlug, setTenantSlug] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -39,9 +44,27 @@ export function LoginRegisterPanel() {
   const [errorBanner, setErrorBanner] = useState<{ code: string; message: string } | null>(null);
   const [session, setSession] = useState<AuthSuccessData | null>(null);
 
+  // If user arrived from a storefront link like /login?shop=my-shop, prefill slug automatically
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(`kltn_guest_cart_${tenantSlug}`);
+      const params = new URLSearchParams(window.location.search);
+      const fromQuery = params.get('shop')?.trim().toLowerCase() ?? '';
+      if (fromQuery) {
+        setTenantSlug(fromQuery);
+      }
+    } catch {
+      // Ignore query parsing issues
+    }
+  }, []);
+
+  useEffect(() => {
+    const cleanSlug = tenantSlug.trim();
+    if (!cleanSlug) {
+      setGuestCartCount(0);
+      return;
+    }
+    try {
+      const raw = window.localStorage.getItem(`kltn_guest_cart_${cleanSlug}`);
       if (!raw) {
         setGuestCartCount(0);
         return;
@@ -57,6 +80,16 @@ export function LoginRegisterPanel() {
     e.preventDefault();
     setErrorBanner(null);
 
+    const cleanSlug = tenantSlug.trim().toLowerCase();
+
+    if (tab === 'register' && !cleanSlug) {
+      setErrorBanner({
+        code: 'VALIDATION_ERROR',
+        message: 'Vui lòng nhập mã đường dẫn (slug) cửa hàng bạn muốn đăng ký tài khoản mua sắm.',
+      });
+      return;
+    }
+
     if (tab === 'register' && password.length < 8) {
       setErrorBanner({
         code: 'VALIDATION_ERROR',
@@ -69,8 +102,8 @@ export function LoginRegisterPanel() {
     try {
       const data =
         tab === 'login'
-          ? await loginAccount(tenantSlug.trim(), { email: email.trim(), password })
-          : await registerCustomer(tenantSlug.trim(), {
+          ? await loginAccount(cleanSlug, { email: email.trim(), password })
+          : await registerCustomer(cleanSlug, {
               fullName: fullName.trim(),
               phone: phone.trim(),
               email: email.trim(),
@@ -89,7 +122,7 @@ export function LoginRegisterPanel() {
         setErrorBanner({
           code: 'NETWORK_ERROR',
           message:
-            'Không kết nối được tới máy chủ. Hãy kiểm tra dịch vụ API (cổng 4000) và cơ sở dữ liệu PostgreSQL đã bật chưa.',
+            'Không kết nối được tới máy chủ. Hãy kiểm tra dịch vụ API (cổng 4000) và kết nối cơ sở dữ liệu.',
         });
       }
     } finally {
@@ -101,56 +134,59 @@ export function LoginRegisterPanel() {
     <div className="min-h-screen bg-surface text-foreground">
       {/* Slim editorial top bar */}
       <header className="sticky top-0 z-20 border-b border-border bg-surface/95 backdrop-blur-xs">
-        <div className="mx-auto flex h-15 max-w-7xl items-center justify-between px-4 sm:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-8">
           <Link
             href="/"
-            className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-primary"
+            className="flex items-center gap-2.5 text-sm font-semibold tracking-[0.12em] text-primary"
           >
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] bg-primary text-primary-foreground">
               <Store className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span>Fashion SaaS</span>
+            <span>FASHION SAAS</span>
           </Link>
 
           <Link
             href="/register-shop"
-            className="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
+            className="inline-flex min-h-11 items-center rounded-[6px] border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
           >
-            Mở cửa hàng mới
+            Đăng ký mở cửa hàng
           </Link>
         </div>
       </header>
 
-      <div className="mx-auto grid min-h-[calc(100vh-61px)] max-w-7xl grid-cols-1 lg:grid-cols-12">
+      <div className="mx-auto grid min-h-[calc(100vh-65px)] max-w-7xl grid-cols-1 lg:grid-cols-12">
         {/* Left editorial brand column */}
         <section className="flex flex-col justify-between bg-primary px-6 py-10 text-primary-foreground sm:px-10 lg:col-span-5 lg:py-16">
           <div className="max-w-md space-y-5">
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl sm:leading-[1.18]">
-              Mua sắm vừa vặn hơn, quản lý cửa hàng gọn gàng hơn
+              Một nền tảng thống nhất cho mọi cửa hàng thời trang
             </h1>
             <p className="text-sm leading-relaxed text-primary-foreground/80">
-              Đăng nhập để giữ nguyên giỏ hàng, thanh toán chuyển khoản VietQR tự động xác nhận,
-              theo dõi đơn hàng và thử đồ trực tiếp bằng AI.
+              Đăng nhập bằng tài khoản của bạn để vào đúng không gian làm việc: cổng Super Admin,
+              trang quản trị cửa hàng hoặc cửa hàng mua sắm.
             </p>
           </div>
 
-          <div className="mt-12 space-y-4 border-t border-primary-foreground/15 pt-6 text-sm text-primary-foreground/85">
-            <p className="font-medium text-primary-foreground">
-              Hai cửa hàng trải nghiệm sẵn trên hệ thống
-            </p>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="rounded-lg border border-primary-foreground/15 bg-primary-foreground/5 p-3.5">
-                <p className="font-semibold text-primary-foreground">Urban Basic</p>
-                <p className="mt-1 text-primary-foreground/75">
-                  Thời trang công sở tối giản, chất liệu thoáng nhẹ
-                </p>
-              </div>
-              <div className="rounded-lg border border-primary-foreground/15 bg-primary-foreground/5 p-3.5">
-                <p className="font-semibold text-primary-foreground">Street Vibe</p>
-                <p className="mt-1 text-primary-foreground/75">
-                  Đồ đường phố dáng rộng, phom cá tính
-                </p>
-              </div>
+          <div className="mt-12 space-y-4 border-t border-primary-foreground/15 pt-6 text-xs text-primary-foreground/85">
+            <div className="flex items-start gap-3">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary-foreground" aria-hidden="true" />
+              <p className="leading-relaxed">
+                <strong className="font-semibold text-primary-foreground">
+                  Giao diện chuẩn tối giản dùng chung:
+                </strong>{' '}
+                Mỗi chủ shop tự tùy chỉnh màu chủ đạo, màu nhấn, logo, banner và sáng/tối ngay trong
+                trang quản trị.
+              </p>
+            </div>
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary-foreground" aria-hidden="true" />
+              <p className="leading-relaxed">
+                <strong className="font-semibold text-primary-foreground">
+                  Cô lập dữ liệu từng cửa hàng:
+                </strong>{' '}
+                Đơn hàng, sản phẩm, nhân sự và tài liệu AI của mỗi cửa hàng được bảo vệ tách biệt
+                hoàn toàn ở tầng cơ sở dữ liệu.
+              </p>
             </div>
           </div>
         </section>
@@ -179,16 +215,18 @@ export function LoginRegisterPanel() {
                         ? '/super-admin'
                         : session.user.role === 'TENANT_ADMIN' || session.user.role === 'STAFF'
                           ? '/dashboard'
-                          : `/s/${tenantSlug || 'urban-basic'}`
+                          : tenantSlug.trim()
+                            ? `/s/${tenantSlug.trim()}`
+                            : '/'
                     }
-                    className="inline-flex min-h-11 items-center rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95"
+                    className="inline-flex min-h-11 items-center rounded-[6px] bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95"
                   >
                     Tiếp tục
                   </Link>
                   <button
                     type="button"
                     onClick={() => setSession(null)}
-                    className="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
+                    className="inline-flex min-h-11 cursor-pointer items-center rounded-[6px] border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
                   >
                     Dùng tài khoản khác
                   </button>
@@ -202,8 +240,8 @@ export function LoginRegisterPanel() {
                   </h2>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {tab === 'login'
-                      ? 'Dành cho khách hàng, nhân viên và chủ cửa hàng.'
-                      : 'Tạo tài khoản mới để lưu đơn hàng và thử đồ AI.'}
+                      ? 'Dành cho quản trị nền tảng, chủ cửa hàng, nhân viên và khách mua.'
+                      : 'Tạo tài khoản mới để lưu đơn hàng và sử dụng AI Stylist.'}
                   </p>
                 </div>
 
@@ -248,7 +286,7 @@ export function LoginRegisterPanel() {
                 </div>
 
                 {guestCartCount > 0 ? (
-                  <div className="flex items-start gap-2.5 rounded-lg border border-accent/30 bg-accent/10 px-3.5 py-3 text-xs text-accent">
+                  <div className="flex items-start gap-2.5 rounded-[6px] border border-accent/30 bg-accent/10 px-3.5 py-3 text-xs text-accent">
                     <ShoppingBag className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>
                       Bạn đang có {guestCartCount} sản phẩm trong giỏ. Giỏ hàng sẽ được giữ nguyên
@@ -257,35 +295,30 @@ export function LoginRegisterPanel() {
                   </div>
                 ) : null}
 
-                {/* Store selector */}
+                {/* Store slug input (single clean field, no hardcoded demo presets) */}
                 <div>
                   <label htmlFor="tenantSlug" className="block text-sm font-medium text-foreground">
-                    Cửa hàng muốn truy cập
+                    Mã cửa hàng (slug)
+                    {tab === 'login' ? (
+                      <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                        (để trống nếu là Super Admin)
+                      </span>
+                    ) : null}
                   </label>
-                  <div className="mt-1.5 flex gap-2">
-                    <input
-                      id="tenantSlug"
-                      type="text"
-                      value={tenantSlug}
-                      onChange={(e) => setTenantSlug(e.target.value.toLowerCase())}
-                      placeholder="urban-basic"
-                      className="min-h-11 flex-1 rounded-md border border-border bg-surface px-3.5 font-mono text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
-                    />
-                    {QUICK_SHOPS.map((shop) => (
-                      <button
-                        key={shop.slug}
-                        type="button"
-                        onClick={() => setTenantSlug(shop.slug)}
-                        className={`min-h-11 cursor-pointer rounded-md border px-3 text-xs font-medium transition ${
-                          tenantSlug === shop.slug
-                            ? 'border-primary bg-surface-subtle text-primary'
-                            : 'border-border bg-surface text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {shop.label}
-                      </button>
-                    ))}
-                  </div>
+                  <input
+                    id="tenantSlug"
+                    type="text"
+                    required={tab === 'register'}
+                    value={tenantSlug}
+                    onChange={(e) =>
+                      setTenantSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))
+                    }
+                    placeholder="Ví dụ: ten-cua-hang"
+                    className="mt-1.5 min-h-11 w-full rounded-[6px] border border-border bg-surface px-3.5 font-mono text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                  />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Nhập đường dẫn cửa hàng bạn muốn truy cập (phần sau <span className="font-mono">/s/</span>).
+                  </p>
                 </div>
 
                 {tab === 'register' ? (
@@ -306,7 +339,7 @@ export function LoginRegisterPanel() {
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Trần Thanh Hà"
-                        className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                        className="mt-1.5 min-h-11 w-full rounded-[6px] border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                       />
                     </div>
                     <div>
@@ -324,7 +357,7 @@ export function LoginRegisterPanel() {
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="0912345678"
-                        className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                        className="mt-1.5 min-h-11 w-full rounded-[6px] border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -342,7 +375,7 @@ export function LoginRegisterPanel() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="ban@example.com"
-                    className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                    className="mt-1.5 min-h-11 w-full rounded-[6px] border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                   />
                 </div>
 
@@ -363,13 +396,13 @@ export function LoginRegisterPanel() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Nhập mật khẩu"
-                      className="min-h-11 w-full rounded-md border border-border bg-surface pl-3.5 pr-11 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                      className="min-h-11 w-full rounded-[6px] border border-border bg-surface pl-3.5 pr-11 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                      className="absolute right-0 top-0 inline-flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground"
+                      className="absolute right-0 top-0 inline-flex h-11 w-11 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground"
                     >
                       {showPassword ? (
                         <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -395,7 +428,7 @@ export function LoginRegisterPanel() {
                 {errorBanner ? (
                   <div
                     role="alert"
-                    className="rounded-lg border border-danger/40 bg-danger/10 p-3.5 text-sm text-danger"
+                    className="rounded-[6px] border border-danger/40 bg-danger/10 p-3.5 text-sm text-danger"
                   >
                     <div className="flex items-start gap-2.5">
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -403,9 +436,11 @@ export function LoginRegisterPanel() {
                         <p className="font-semibold">
                           {errorBanner.code === 'TENANT_SUSPENDED'
                             ? 'Cửa hàng đang tạm ngưng hoạt động'
-                            : errorBanner.code === 'RATE_LIMITED'
-                              ? 'Tài khoản tạm khóa 15 phút do nhập sai nhiều lần'
-                              : 'Không thể đăng nhập'}
+                            : errorBanner.code === 'TENANT_PENDING_APPROVAL'
+                              ? 'Cửa hàng đang chờ Super Admin duyệt'
+                              : errorBanner.code === 'RATE_LIMITED'
+                                ? 'Tài khoản tạm khóa 15 phút do nhập sai nhiều lần'
+                                : 'Không thể đăng nhập'}
                         </p>
                         <p className="mt-0.5 text-xs leading-relaxed">{errorBanner.message}</p>
                       </div>
@@ -417,7 +452,7 @@ export function LoginRegisterPanel() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[6px] bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -431,10 +466,12 @@ export function LoginRegisterPanel() {
 
                 <div className="pt-1 text-center">
                   <Link
-                    href={`/s/${tenantSlug || 'urban-basic'}`}
+                    href={tenantSlug.trim() ? `/s/${tenantSlug.trim()}` : '/'}
                     className="inline-flex min-h-11 items-center justify-center text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                   >
-                    Tiếp tục xem sản phẩm mà không đăng nhập
+                    {tenantSlug.trim()
+                      ? `Xem cửa hàng /s/${tenantSlug.trim()} không cần đăng nhập`
+                      : 'Quay về trang chủ nền tảng'}
                   </Link>
                 </div>
               </form>

@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  Sliders,
   Sparkles,
   Store,
 } from 'lucide-react';
@@ -18,7 +19,6 @@ import {
   registerShop,
   type CheckSlugData,
   type RegisterShopSuccessData,
-  type ThemePresetKey,
 } from './auth-api';
 
 const RESERVED_SLUGS = new Set([
@@ -42,78 +42,24 @@ const SLUG_REGEX = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
 const PHONE_REGEX = /^[0-9+\-\s]{9,20}$/;
 const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
 
-interface ThemePresetOption {
-  key: ThemePresetKey;
-  label: string;
-  tagline: string;
-  primary: string;
-  accent: string;
-  surface: string;
-  surfaceSubtle: string;
-  foreground: string;
-  muted: string;
-  border: string;
-  headingClass: string;
-  sampleItems: Array<{ name: string; price: string; tag: string }>;
-}
-
-const PRESETS: ThemePresetOption[] = [
+const PREVIEW_SAMPLE_ITEMS = [
   {
-    key: 'minimal_navy',
-    label: 'Urban Basic',
-    tagline: 'Thanh lịch công sở, nền sáng tối giản',
-    primary: '#1B365D',
-    accent: '#0F766E',
-    surface: '#FFFFFF',
-    surfaceSubtle: '#F8FAFC',
-    foreground: '#0F172A',
-    muted: '#475569',
-    border: '#E2E8F0',
-    headingClass: 'font-sans',
-    sampleItems: [
-      { name: 'Áo sơ mi Linen cổ đứng', price: '420.000 ₫', tag: 'Thử AR' },
-      { name: 'Quần âu xếp ly ống suông', price: '540.000 ₫', tag: 'Mới' },
-    ],
+    name: 'Áo sơ mi Linen cổ đứng',
+    category: 'Áo',
+    price: '389.000 ₫',
+    supportsTryon: true,
   },
   {
-    key: 'street_red',
-    label: 'Street Vibe',
-    tagline: 'Đường phố cá tính, nền tối tương phản mạnh',
-    primary: '#18181B',
-    accent: '#B91C1C',
-    surface: '#111827',
-    surfaceSubtle: '#1F2937',
-    foreground: '#F9FAFB',
-    muted: '#D1D5DB',
-    border: '#374151',
-    headingClass: 'font-display',
-    sampleItems: [
-      { name: 'Hoodie Boxy Heavyweight 420gsm', price: '680.000 ₫', tag: 'Thử AR' },
-      { name: 'Quần Cargo túi hộp Wash đen', price: '590.000 ₫', tag: 'Drop mới' },
-    ],
+    name: 'Túi Tote da tối giản',
+    category: 'Túi xách',
+    price: '790.000 ₫',
+    supportsTryon: false,
   },
-  {
-    key: 'earth_beige',
-    label: 'Linen Studio',
-    tagline: 'Chất liệu mộc mạc, tông ấm tự nhiên',
-    primary: '#78350F',
-    accent: '#0F766E',
-    surface: '#FAF8F5',
-    surfaceSubtle: '#F2ECE4',
-    foreground: '#1C1917',
-    muted: '#57534E',
-    border: '#E7DDD2',
-    headingClass: 'font-sans',
-    sampleItems: [
-      { name: 'Áo khoác đũi dáng rộng', price: '490.000 ₫', tag: 'Thử AR' },
-      { name: 'Chân váy midi cotton màu cát', price: '380.000 ₫', tag: 'Mới' },
-    ],
-  },
-];
+] as const;
 
 const STEPS = [
   { num: 1, label: 'Thông tin cửa hàng' },
-  { num: 2, label: 'Chọn phong cách' },
+  { num: 2, label: 'Tài khoản chủ shop' },
   { num: 3, label: 'Chờ duyệt kích hoạt' },
 ] as const;
 
@@ -145,7 +91,6 @@ export function RegisterShopForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [themePreset, setThemePreset] = useState<ThemePresetKey>('minimal_navy');
 
   const [slugStatus, setSlugStatus] = useState<SlugStatus>({ state: 'idle' });
   const [submitting, setSubmitting] = useState(false);
@@ -155,7 +100,6 @@ export function RegisterShopForm() {
 
   const errorRef = useRef<HTMLDivElement>(null);
 
-  const selectedPreset = PRESETS.find((p) => p.key === themePreset) ?? PRESETS[0];
   const passwordValid = PASSWORD_REGEX.test(password);
   const activeStep = created ? 3 : shopName.trim().length >= 2 && slug.trim().length >= 3 ? 2 : 1;
 
@@ -275,7 +219,7 @@ export function RegisterShopForm() {
         phone: cleanPhone,
         email: cleanEmail,
         password,
-        themePreset,
+        themePreset: 'minimal_navy',
       });
       setCreated(result);
     } catch (err) {
@@ -287,7 +231,7 @@ export function RegisterShopForm() {
         showError(err.message, parsedSuggestions);
       } else {
         showError(
-          'Không kết nối được tới máy chủ. Hãy kiểm tra dịch vụ API (cổng 4000) và cơ sở dữ liệu PostgreSQL đã bật chưa.',
+          'Không kết nối được tới máy chủ. Hãy kiểm tra dịch vụ API (cổng 4000) và kết nối cơ sở dữ liệu.',
         );
       }
     } finally {
@@ -299,15 +243,15 @@ export function RegisterShopForm() {
     <div className="min-h-screen bg-surface text-foreground">
       {/* Slim editorial top bar */}
       <header className="sticky top-0 z-20 border-b border-border bg-surface/95 backdrop-blur-xs">
-        <div className="mx-auto flex h-15 max-w-7xl items-center justify-between px-4 sm:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-8">
           <Link
             href="/"
-            className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-primary"
+            className="flex items-center gap-2.5 text-sm font-semibold tracking-[0.12em] text-primary"
           >
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] bg-primary text-primary-foreground">
               <Store className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span>Fashion SaaS</span>
+            <span>FASHION SAAS</span>
           </Link>
 
           <div className="flex items-center gap-4">
@@ -316,7 +260,7 @@ export function RegisterShopForm() {
             </span>
             <Link
               href="/login"
-              className="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
+              className="inline-flex min-h-11 items-center rounded-[6px] border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
             >
               Đăng nhập
             </Link>
@@ -344,18 +288,19 @@ export function RegisterShopForm() {
                 {created.owner.email}
               </span>{' '}
               đã được giữ chỗ ở trạng thái <strong className="text-foreground">Chờ xét duyệt</strong>.
-              Sau khi quản trị nền tảng duyệt &amp; kích hoạt, bạn có thể đăng nhập để mở bán ngay.
+              Sau khi quản trị nền tảng duyệt &amp; kích hoạt gói thuê, bạn có thể đăng nhập để mở
+              bán ngay.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
-                href="/login"
-                className="inline-flex min-h-11 items-center rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95"
+                href={`/login?shop=${encodeURIComponent(created.tenant.slug)}`}
+                className="inline-flex min-h-11 items-center rounded-[6px] bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95"
               >
                 Tới trang đăng nhập
               </Link>
               <Link
                 href="/"
-                className="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-6 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
+                className="inline-flex min-h-11 items-center rounded-[6px] border border-border bg-surface px-6 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
               >
                 Quay về trang chủ
               </Link>
@@ -363,7 +308,7 @@ export function RegisterShopForm() {
           </div>
         </main>
       ) : (
-        <div className="mx-auto grid min-h-[calc(100vh-61px)] max-w-7xl grid-cols-1 lg:grid-cols-12">
+        <div className="mx-auto grid min-h-[calc(100vh-65px)] max-w-7xl grid-cols-1 lg:grid-cols-12">
           {/* Left column: Architectural form canvas */}
           <main className="px-4 py-8 sm:px-8 lg:col-span-7 lg:py-12 lg:pr-12">
             {/* Minimal sequence rail */}
@@ -404,11 +349,12 @@ export function RegisterShopForm() {
 
             <div className="max-w-xl">
               <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-[34px] sm:leading-[1.2]">
-                Mở cửa hàng thời trang của riêng bạn
+                Đăng ký thuê cửa hàng thời trang riêng
               </h1>
               <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
-                Hoàn tất thông tin bên dưới để có ngay gian hàng riêng, sẵn sàng đăng sản phẩm và
-                bật tính năng thử đồ AI cho khách mua.
+                Điền thông tin cửa hàng để gửi yêu cầu mở gian hàng. Toàn bộ cửa hàng khởi đầu từ
+                01 giao diện tối giản chuẩn mực và có thể tự tùy biến màu sắc, logo, banner trong
+                trang quản trị sau khi được kích hoạt.
               </p>
 
               <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-8">
@@ -435,16 +381,19 @@ export function RegisterShopForm() {
                       autoComplete="organization"
                       value={shopName}
                       onChange={(e) => handleShopNameChange(e.target.value)}
-                      placeholder="Ví dụ: Urban Basic Studio"
-                      className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                      placeholder="Ví dụ: Linen Atelier"
+                      className="mt-1.5 min-h-11 w-full rounded-[6px] border border-border bg-surface px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                     />
                   </div>
 
                   <div>
                     <label htmlFor="slug" className="block text-sm font-medium text-foreground">
-                      Đường dẫn cửa hàng
+                      Đường dẫn cửa hàng (slug)
                     </label>
-                    <div className="mt-1.5 flex items-stretch overflow-hidden rounded-md border border-border bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
+                    <div className="mt-1.5 flex items-stretch overflow-hidden rounded-[6px] border border-border bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
+                      <span className="flex items-center border-r border-border bg-surface-subtle px-3 font-mono text-xs text-muted-foreground">
+                        /s/
+                      </span>
                       <input
                         id="slug"
                         name="slug"
@@ -457,12 +406,9 @@ export function RegisterShopForm() {
                           setSlugTouched(true);
                           setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
                         }}
-                        placeholder="urban-basic"
+                        placeholder="linen-atelier"
                         className="min-h-11 flex-1 bg-transparent px-3.5 font-mono text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
                       />
-                      <span className="flex items-center border-l border-border bg-surface-subtle px-3 font-mono text-xs text-muted-foreground">
-                        .platform.vn
-                      </span>
                     </div>
 
                     <div className="mt-2 min-h-5 text-xs">
@@ -478,8 +424,8 @@ export function RegisterShopForm() {
                         </span>
                       ) : slugStatus.state === 'offline_format_ok' ? (
                         <span className="text-muted-foreground">
-                          Định dạng đường dẫn hợp lệ. Hệ thống sẽ kiểm tra trùng tên khi bạn bấm tạo
-                          cửa hàng.
+                          Định dạng đường dẫn hợp lệ. Hệ thống sẽ kiểm tra trùng tên khi bạn gửi hồ
+                          sơ.
                         </span>
                       ) : slugStatus.state === 'invalid' ? (
                         <div className="space-y-2 text-danger">
@@ -497,7 +443,7 @@ export function RegisterShopForm() {
                                   key={sug}
                                   type="button"
                                   onClick={() => applySuggestion(sug)}
-                                  className="min-h-8 rounded-full border border-border bg-surface-subtle px-3 font-mono text-xs font-medium text-primary transition hover:border-primary"
+                                  className="min-h-8 cursor-pointer rounded-full border border-border bg-surface-subtle px-3 font-mono text-xs font-medium text-primary transition hover:border-primary"
                                 >
                                   {sug}
                                 </button>
@@ -507,7 +453,7 @@ export function RegisterShopForm() {
                         </div>
                       ) : (
                         <span className="text-muted-foreground">
-                          Khách hàng sẽ truy cập gian hàng qua địa chỉ này. Tự động tạo theo tên cửa
+                          Khách mua sẽ truy cập gian hàng qua địa chỉ này. Tự động tạo theo tên cửa
                           hàng.
                         </span>
                       )}
@@ -539,7 +485,7 @@ export function RegisterShopForm() {
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Nguyễn Minh Anh"
-                        className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                        className="mt-1.5 min-h-11 w-full rounded-[6px] border border-border bg-surface px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                       />
                     </div>
                     <div>
@@ -555,7 +501,7 @@ export function RegisterShopForm() {
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="0912345678"
-                        className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                        className="mt-1.5 min-h-11 w-full rounded-[6px] border border-border bg-surface px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -574,7 +520,7 @@ export function RegisterShopForm() {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="chushop@thuonghieu.vn"
-                        className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                        className="mt-1.5 min-h-11 w-full rounded-[6px] border border-border bg-surface px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                       />
                     </div>
                     <div>
@@ -595,13 +541,13 @@ export function RegisterShopForm() {
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder="Tối thiểu 8 ký tự"
-                          className="min-h-11 w-full rounded-md border border-border bg-surface pl-3.5 pr-11 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                          className="min-h-11 w-full rounded-[6px] border border-border bg-surface pl-3.5 pr-11 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword((prev) => !prev)}
                           aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                          className="absolute right-0 top-0 inline-flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground"
+                          className="absolute right-0 top-0 inline-flex h-11 w-11 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground"
                         >
                           {showPassword ? (
                             <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -629,52 +575,12 @@ export function RegisterShopForm() {
                   </div>
                 </section>
 
-                {/* Mobile Theme Selector (visible on < lg) */}
-                <section className="space-y-3 border-t border-border pt-6 lg:hidden">
-                  <h2 className="text-sm font-semibold text-foreground">
-                    3. Phong cách gian hàng
-                  </h2>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3" role="radiogroup">
-                    {PRESETS.map((preset) => {
-                      const active = preset.key === themePreset;
-                      return (
-                        <button
-                          key={preset.key}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => setThemePreset(preset.key)}
-                          className={`flex min-h-11 items-center justify-between rounded-lg border px-3.5 py-2.5 text-left transition ${
-                            active
-                              ? 'border-primary bg-surface-subtle ring-1 ring-primary'
-                              : 'border-border bg-surface'
-                          }`}
-                        >
-                          <span className="text-sm font-medium text-foreground">
-                            {preset.label}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <span
-                              className="h-4 w-4 rounded-full border border-border"
-                              style={{ backgroundColor: preset.primary }}
-                            />
-                            <span
-                              className="h-4 w-4 rounded-full border border-border"
-                              style={{ backgroundColor: preset.accent }}
-                            />
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-
                 {/* Prominent inline error banner placed right above the submit CTA */}
                 {errorMsg ? (
                   <div
                     ref={errorRef}
                     role="alert"
-                    className="rounded-lg border border-danger/40 bg-danger/10 p-4 text-sm text-danger"
+                    className="rounded-[6px] border border-danger/40 bg-danger/10 p-4 text-sm text-danger"
                   >
                     <div className="flex items-start gap-2.5">
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -688,7 +594,7 @@ export function RegisterShopForm() {
                                 key={s}
                                 type="button"
                                 onClick={() => applySuggestion(s)}
-                                className="min-h-8 rounded-full border border-border bg-surface px-3 font-mono text-xs font-medium text-primary hover:border-primary"
+                                className="min-h-8 cursor-pointer rounded-full border border-border bg-surface px-3 font-mono text-xs font-medium text-primary hover:border-primary"
                               >
                                 {s}
                               </button>
@@ -705,7 +611,7 @@ export function RegisterShopForm() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[6px] bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {submitting ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -713,115 +619,81 @@ export function RegisterShopForm() {
                     {submitting ? 'Đang gửi yêu cầu...' : 'Gửi yêu cầu mở cửa hàng'}
                   </button>
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    Hồ sơ sẽ được quản trị nền tảng xét duyệt và kích hoạt gói phù hợp trước khi mở
-                    bán công khai.
+                    Hồ sơ sẽ được quản trị nền tảng xét duyệt và kích hoạt gói thuê phù hợp trước
+                    khi mở bán công khai.
                   </p>
                 </div>
               </form>
             </div>
           </main>
 
-          {/* Right column: Focal Live Storefront Lookbook Preview */}
+          {/* Right column: Unified Minimalist Editorial Base Theme Preview */}
           <aside className="border-t border-border bg-surface-subtle px-4 py-8 sm:px-8 lg:col-span-5 lg:border-l lg:border-t-0 lg:py-12">
             <div className="lg:sticky lg:top-24">
               <div className="flex items-baseline justify-between gap-2">
                 <h2 className="text-sm font-semibold text-foreground">
-                  Xem trước giao diện gian hàng
+                  Giao diện mặc định khi khởi tạo
                 </h2>
-                <span className="text-xs text-muted-foreground">
-                  Có thể đổi lại bất kỳ lúc nào
-                </span>
+                <span className="text-xs text-muted-foreground">Minimalist Editorial</span>
               </div>
 
-              {/* Realistic browser storefront preview */}
-              <div
-                className="mt-4 overflow-hidden rounded-xl border border-border transition-colors duration-200"
-                style={{
-                  backgroundColor: selectedPreset.surface,
-                  color: selectedPreset.foreground,
-                }}
-              >
-                {/* Fake browser address chrome */}
-                <div
-                  className="flex items-center justify-between border-b px-4 py-2.5 text-xs"
-                  style={{
-                    backgroundColor: selectedPreset.surfaceSubtle,
-                    borderColor: selectedPreset.border,
-                    color: selectedPreset.muted,
-                  }}
-                >
+              {/* Realistic browser storefront preview using unified neutral base theme */}
+              <div className="mt-4 overflow-hidden rounded-[8px] border border-border bg-surface text-foreground">
+                {/* Browser bar */}
+                <div className="flex items-center justify-between border-b border-border bg-surface-subtle px-4 py-2.5 text-xs text-muted-foreground">
                   <div className="flex items-center gap-1.5" aria-hidden="true">
                     <span className="h-2.5 w-2.5 rounded-full bg-current opacity-25" />
                     <span className="h-2.5 w-2.5 rounded-full bg-current opacity-25" />
                     <span className="h-2.5 w-2.5 rounded-full bg-current opacity-25" />
                   </div>
                   <span className="truncate font-mono text-[11px]">
-                    {slug || 'ten-cua-hang'}.platform.vn
+                    /s/{slug || 'ten-cua-hang'}
                   </span>
                 </div>
 
                 {/* Preview Store Header */}
-                <div
-                  className="flex items-center justify-between px-5 py-3.5 text-white"
-                  style={{ backgroundColor: selectedPreset.primary }}
-                >
-                  <span
-                    className={`truncate text-sm font-semibold tracking-tight ${selectedPreset.headingClass}`}
-                  >
-                    {shopName.trim() || selectedPreset.label}
+                <div className="flex items-center justify-between border-b border-border bg-surface px-5 py-3.5">
+                  <span className="truncate text-sm font-semibold tracking-[0.08em] text-primary uppercase">
+                    {shopName.trim() || 'TÊN CỬA HÀNG CỦA BẠN'}
                   </span>
-                  <span
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium text-white"
-                    style={{ backgroundColor: selectedPreset.accent }}
-                  >
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-accent px-2.5 py-0.5 text-[11px] font-medium text-accent-foreground">
                     <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    Tư vấn phối đồ
+                    AI Stylist
                   </span>
                 </div>
 
-                {/* Preview Lookbook Hero + 2 Product Silhouettes */}
+                {/* Preview Editorial Grid */}
                 <div className="space-y-4 p-5">
                   <div>
-                    <p
-                      className={`text-lg font-semibold tracking-tight ${selectedPreset.headingClass}`}
-                    >
-                      Bộ sưu tập mới nhất
+                    <p className="text-base font-semibold tracking-tight text-foreground">
+                      Bộ sưu tập đa ngành hàng
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed" style={{ color: selectedPreset.muted }}>
-                      {selectedPreset.tagline}
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      Áo, Quần &amp; Váy, Giày dép, Túi xách, Trang sức &amp; Đồng hồ trên cùng 1
+                      bố cục tinh gọn.
                     </p>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    {selectedPreset.sampleItems.map((item) => (
+                    {PREVIEW_SAMPLE_ITEMS.map((item) => (
                       <div
                         key={item.name}
-                        className="overflow-hidden rounded-lg border"
-                        style={{
-                          borderColor: selectedPreset.border,
-                          backgroundColor: selectedPreset.surfaceSubtle,
-                        }}
+                        className="overflow-hidden rounded-[6px] border border-border bg-surface-subtle"
                       >
-                        <div className="relative flex aspect-[4/3] items-end p-2.5">
-                          <span
-                            className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
-                            style={{ backgroundColor: selectedPreset.accent }}
-                          >
-                            {item.tag}
-                          </span>
+                        <div className="relative flex aspect-[3/4] items-start justify-between p-2.5">
+                          {item.supportsTryon ? (
+                            <span className="rounded-[4px] bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-foreground">
+                              Thử AR / AI
+                            </span>
+                          ) : (
+                            <span className="rounded-[4px] border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                              {item.category}
+                            </span>
+                          )}
                         </div>
-                        <div
-                          className="border-t p-2.5"
-                          style={{
-                            borderColor: selectedPreset.border,
-                            backgroundColor: selectedPreset.surface,
-                          }}
-                        >
-                          <p className="truncate text-xs font-medium">{item.name}</p>
-                          <p
-                            className="mt-0.5 text-xs font-semibold tabular-nums"
-                            style={{ color: selectedPreset.primary }}
-                          >
+                        <div className="border-t border-border bg-surface p-2.5">
+                          <p className="truncate text-xs font-medium text-foreground">{item.name}</p>
+                          <p className="mt-0.5 text-xs font-semibold tabular-nums text-primary">
                             {item.price}
                           </p>
                         </div>
@@ -831,44 +703,14 @@ export function RegisterShopForm() {
                 </div>
               </div>
 
-              {/* Desktop Theme Preset Picker */}
-              <div className="mt-6 hidden space-y-2.5 lg:block" role="radiogroup" aria-label="Chọn phong cách gian hàng">
-                {PRESETS.map((preset) => {
-                  const active = preset.key === themePreset;
-                  return (
-                    <button
-                      key={preset.key}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setThemePreset(preset.key)}
-                      className={`flex min-h-14 w-full cursor-pointer items-center justify-between rounded-lg border px-4 py-3 text-left transition ${
-                        active
-                          ? 'border-primary bg-surface ring-1 ring-primary'
-                          : 'border-border bg-surface/60 hover:bg-surface'
-                      }`}
-                    >
-                      <div>
-                        <p className="text-sm font-semibold text-foreground">{preset.label}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">{preset.tagline}</p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1.5 pl-3">
-                        <span
-                          className="h-5 w-5 rounded-full border border-border"
-                          style={{ backgroundColor: preset.primary }}
-                        />
-                        <span
-                          className="h-5 w-5 rounded-full border border-border"
-                          style={{ backgroundColor: preset.accent }}
-                        />
-                        <span
-                          className="h-5 w-5 rounded-full border border-border"
-                          style={{ backgroundColor: preset.surface }}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
+              {/* Dynamic theme customization note */}
+              <div className="mt-5 flex items-start gap-3 rounded-[8px] border border-border bg-surface p-4 text-xs leading-relaxed text-muted-foreground">
+                <Sliders className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <p>
+                  Mọi cửa hàng đều bắt đầu từ <strong className="text-foreground">01 mẫu giao diện trung tính</strong>. Sau khi được duyệt kích hoạt, bạn có thể vào mục{' '}
+                  <span className="font-mono text-foreground">/dashboard/settings</span> để tự đổi
+                  màu chủ đạo, màu nhấn, logo, banner và chế độ sáng/tối bất kỳ lúc nào.
+                </p>
               </div>
             </div>
           </aside>
