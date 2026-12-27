@@ -17,6 +17,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { AnimatedSelect } from './animated-select';
 import {
   FALLBACK_AUDIT_LOGS,
   SuperAdminApiError,
@@ -877,18 +878,19 @@ export function TenantDetailDrawer({
                       <label htmlFor="themeFontSelect" className="block text-[11px] font-medium text-foreground">
                         Phông chữ
                       </label>
-                      <select
+                      <AnimatedSelect
                         id="themeFontSelect"
+                        ariaLabel="Chọn phông chữ cửa hàng"
                         value={themeFont}
-                        onChange={(e) =>
-                          setThemeFont(e.target.value as 'Be Vietnam Pro' | 'Inter' | 'Space Grotesk')
-                        }
-                        className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-2.5 text-xs text-foreground"
-                      >
-                        <option value="Be Vietnam Pro">Be Vietnam Pro</option>
-                        <option value="Inter">Inter</option>
-                        <option value="Space Grotesk">Space Grotesk</option>
-                      </select>
+                        onChange={setThemeFont}
+                        options={[
+                          { value: 'Be Vietnam Pro', label: 'Be Vietnam Pro' },
+                          { value: 'Inter', label: 'Inter' },
+                          { value: 'Space Grotesk', label: 'Space Grotesk' },
+                        ]}
+                        className="mt-1"
+                        buttonClassName="min-h-10 px-2.5"
+                      />
                     </div>
                     <div>
                       <span className="block text-[11px] font-medium text-foreground">Nền nhanh</span>

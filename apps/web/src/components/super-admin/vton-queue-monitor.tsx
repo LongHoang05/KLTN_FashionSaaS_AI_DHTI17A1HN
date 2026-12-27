@@ -11,6 +11,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { AnimatedSelect } from './animated-select';
 import { downloadCsvFile } from './csv-export';
 import {
   FALLBACK_VTON_JOBS,
@@ -271,18 +272,13 @@ export function SuperAdminVtonQueueMonitor() {
         <p className="text-xs text-muted-foreground">
           Hiển thị tối đa 50 tác vụ gần nhất trên toàn nền tảng.
         </p>
-        <select
-          aria-label="Lọc trạng thái tác vụ VTON"
+        <AnimatedSelect
+          ariaLabel="Lọc trạng thái tác vụ VTON"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="min-h-11 rounded-[6px] border border-border bg-surface px-3.5 text-xs font-medium text-foreground focus:border-primary focus:outline-none"
-        >
-          {VTON_STATUS_FILTERS.map((f) => (
-            <option key={f.key} value={f.key}>
-              {f.label}
-            </option>
-          ))}
-        </select>
+          onChange={setStatusFilter}
+          options={VTON_STATUS_FILTERS.map((f) => ({ value: f.key, label: f.label }))}
+          className="w-52"
+        />
       </div>
 
       {/* Jobs Table */}
