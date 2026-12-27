@@ -29,6 +29,7 @@ import {
   UpdatePlanDto,
   UpdateTenantPlanDto,
   UpdateTenantStatusDto,
+  UpdateTenantThemeDto,
 } from './dto/platform.dto.js';
 import { PlatformService } from './platform.service.js';
 
@@ -202,6 +203,20 @@ export class PlatformController {
     @Req() req: RequestWithCorrelationId,
   ): Promise<ApiSuccessEnvelope<Awaited<ReturnType<PlatformService['renewTenantSubscription']>>>> {
     const data = await this.platformService.renewTenantSubscription(id, dto, user);
+    return { success: true, data, correlationId: req.correlationId ?? '' };
+  }
+
+  @Patch('tenants/:id/theme')
+  @ApiOperation({
+    summary: 'Hỗ trợ chỉnh cấu hình giao diện theme_config JSONB cho 1 cửa hàng & ghi audit_logs',
+  })
+  async updateTenantTheme(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateTenantThemeDto,
+    @CurrentUser() user: JwtUserPayload,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<Awaited<ReturnType<PlatformService['updateTenantTheme']>>>> {
+    const data = await this.platformService.updateTenantTheme(id, dto, user);
     return { success: true, data, correlationId: req.correlationId ?? '' };
   }
 }

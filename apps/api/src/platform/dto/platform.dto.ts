@@ -236,3 +236,49 @@ export class RenewSubscriptionDto {
   @MaxLength(500)
   reason!: string;
 }
+
+export class UpdateTenantThemeDto {
+  @ApiProperty({ example: '#18181B' })
+  @IsString()
+  @Matches(/^#[0-9A-Fa-f]{6}$/, { message: 'Màu chủ đạo phải ở định dạng HEX (#RRGGBB)' })
+  colorPrimary!: string;
+
+  @ApiProperty({ example: '#0F766E' })
+  @IsString()
+  @Matches(/^#[0-9A-Fa-f]{6}$/, { message: 'Màu nhấn phải ở định dạng HEX (#RRGGBB)' })
+  colorAccent!: string;
+
+  @ApiProperty({ example: '#FFFFFF' })
+  @IsString()
+  @Matches(/^#[0-9A-Fa-f]{6}$/, { message: 'Màu nền phải ở định dạng HEX (#RRGGBB)' })
+  colorSurface!: string;
+
+  @ApiPropertyOptional({ enum: ['Be Vietnam Pro', 'Inter', 'Space Grotesk'] })
+  @ValidateIf((_, value) => value !== undefined && value !== '')
+  @IsIn(['Be Vietnam Pro', 'Inter', 'Space Grotesk'])
+  fontFamily?: 'Be Vietnam Pro' | 'Inter' | 'Space Grotesk';
+
+  @ApiPropertyOptional({ example: 'Tối giản cho ngày làm việc.' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(140)
+  heroHeadline?: string;
+
+  @ApiPropertyOptional({ example: '/images/storefront/hero-editorial.jpg' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(500)
+  bannerUrl?: string;
+
+  @ApiPropertyOptional({ example: '' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(500)
+  logoUrl?: string;
+
+  @ApiProperty({ example: 'Hỗ trợ chủ cửa hàng đổi màu thương hiệu theo yêu cầu qua hotline' })
+  @IsString()
+  @MinLength(5, { message: 'Vui lòng nhập lý do hỗ trợ tối thiểu 5 ký tự' })
+  @MaxLength(500)
+  reason!: string;
+}

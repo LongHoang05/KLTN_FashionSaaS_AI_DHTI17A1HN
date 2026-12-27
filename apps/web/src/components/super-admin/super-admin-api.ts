@@ -163,6 +163,16 @@ export interface VtonJobMonitorItem {
   updatedAt: string;
 }
 
+export interface TenantThemeConfigData {
+  colorPrimary: string;
+  colorAccent: string;
+  colorSurface: string;
+  fontFamily: string;
+  heroHeadline: string;
+  bannerUrl: string;
+  logoUrl: string;
+}
+
 export interface TenantDetailData {
   id: string;
   slug: string;
@@ -176,6 +186,7 @@ export interface TenantDetailData {
   vietqrConfigured: boolean;
   bankCode: string | null;
   maskedBankAccount: string | null;
+  themeConfig: TenantThemeConfigData;
   plan: {
     code: string;
     name: string;
@@ -411,6 +422,29 @@ export function renewTenantSubscriptionAdmin(
 }> {
   return requestSuperAdmin(`/api/v1/super-admin/tenants/${tenantId}/renew`, {
     method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function patchTenantThemeAdmin(
+  tenantId: string,
+  payload: {
+    colorPrimary: string;
+    colorAccent: string;
+    colorSurface: string;
+    fontFamily?: 'Be Vietnam Pro' | 'Inter' | 'Space Grotesk';
+    heroHeadline?: string;
+    bannerUrl?: string;
+    logoUrl?: string;
+    reason: string;
+  },
+): Promise<{
+  tenantId: string;
+  slug: string;
+  themeConfig: TenantThemeConfigData;
+}> {
+  return requestSuperAdmin(`/api/v1/super-admin/tenants/${tenantId}/theme`, {
+    method: 'PATCH',
     body: JSON.stringify(payload),
   });
 }

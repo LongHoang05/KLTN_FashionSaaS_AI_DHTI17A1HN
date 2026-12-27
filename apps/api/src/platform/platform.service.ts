@@ -24,6 +24,7 @@ import type {
   UpdatePlanDto,
   UpdateTenantPlanDto,
   UpdateTenantStatusDto,
+  UpdateTenantThemeDto,
 } from './dto/platform.dto.js';
 
 export type QuotaAlertLevel = 'OK' | 'WARNING_80' | 'EXHAUSTED_100';
@@ -1042,6 +1043,32 @@ export class PlatformService {
     const maskedAccount =
       rawAccount.length > 4 ? `****${rawAccount.slice(-4)}` : rawAccount || null;
 
+    const rawTheme =
+      tenant.themeConfig && typeof tenant.themeConfig === 'object' && !Array.isArray(tenant.themeConfig)
+        ? (tenant.themeConfig as Record<string, unknown>)
+        : {};
+    const themeConfig = {
+      colorPrimary:
+        typeof rawTheme.color_primary === 'string' && /^#[0-9A-Fa-f]{6}$/.test(rawTheme.color_primary)
+          ? rawTheme.color_primary
+          : '#18181B',
+      colorAccent:
+        typeof rawTheme.color_accent === 'string' && /^#[0-9A-Fa-f]{6}$/.test(rawTheme.color_accent)
+          ? rawTheme.color_accent
+          : '#0F766E',
+      colorSurface:
+        typeof rawTheme.color_surface === 'string' && /^#[0-9A-Fa-f]{6}$/.test(rawTheme.color_surface)
+          ? rawTheme.color_surface
+          : '#FFFFFF',
+      fontFamily:
+        typeof rawTheme.font_family === 'string' && rawTheme.font_family.trim().length > 0
+          ? rawTheme.font_family
+          : 'Be Vietnam Pro',
+      heroHeadline: typeof rawTheme.hero_headline === 'string' ? rawTheme.hero_headline : '',
+      bannerUrl: typeof rawTheme.banner_url === 'string' ? rawTheme.banner_url : '',
+      logoUrl: typeof rawTheme.logo_url === 'string' ? rawTheme.logo_url : '',
+    };
+
     return {
       id: tenant.id,
       slug: tenant.slug,
@@ -1055,6 +1082,7 @@ export class PlatformService {
       vietqrConfigured: Boolean(tenant.bankCode && tenant.bankAccountNo),
       bankCode: tenant.bankCode,
       maskedBankAccount: maskedAccount,
+      themeConfig,
       plan: {
         code: plan?.code ?? 'FREE',
         name: plan?.name ?? DEFAULT_PLANS.FREE.name,
@@ -1227,5 +1255,76 @@ export class PlatformService {
         status: updated.status,
       };
     });
+  }
+
+  async updateTenantTheme(
+    tenantId: string,
+    dto: UpdateTenantThemeDto,
+    actor: JwtUserPayload,
+  ) {
+    const existing = await this.prismaTenant.client.tenant.findUnique({
+      where: { id: tenantId },
+    });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Không tìm thấy cửa hàng yêu cầu',
+      });
+    }
+
+    const prevTheme =
+      existing.themeConfig &&
+      typeof existing.themeConfig === 'object' &&
+      !Array.isArray(existing.themeConfig)
+        ? (existing.themeConfig as Record<string, unknown>)
+        : {};
+
+    const mergedTheme: Prisma.InputJsonObject = {
+      ...(prevTheme as Prisma.InputJsonObject),
+      color_primary: dto.colorPrimary.toUpperCase(),
+      color_accent: dto.colorAccent.toUpperCase(),
+      color_surface: dto.colorSurface.toUpperCase(),
+      font_family: dto.fontFamily ?? (typeof prevTheme.font_family === 'string' ? prevTheme.font_family : 'Be Vietnam Pro'),
+      ...(dto.heroHeadline !== undefined ? { hero_headline: dto.heroHeadline.trim() } : {}),
+      ...(dto.bannerUrl !== undefined ? { banner_url: dto.bannerUrl.trim() } : {}),
+      ...(dto.logoUrl !== undefined ? { logo_url: dto.logoUrl.trim() } : {}),
+    };
+
+    await this.prismaTenant.runInTenant(tenantId, async (tx) => {
+      await tx.tenant.update({
+        where: { id: tenantId },
+        data: { themeConfig: mergedTheme },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          actorId: actor.sub,
+          actorRole: actor.role,
+          action: 'TENANT_THEME_UPDATED_BY_SUPPORT',
+          entityType: 'tenants',
+          entityId: tenantId,
+          oldValue: prevTheme as Prisma.InputJsonObject,
+          newValue: mergedTheme,
+          reason: dto.reason.trim(),
+        },
+      });
+    });
+
+    return {
+      tenantId,
+      slug: existing.slug,
+      themeConfig: {
+        colorPrimary: dto.colorPrimary.toUpperCase(),
+        colorAccent: dto.colorAccent.toUpperCase(),
+        colorSurface: dto.colorSurface.toUpperCase(),
+        fontFamily:
+          dto.fontFamily ??
+          (typeof prevTheme.font_family === 'string' ? prevTheme.font_family : 'Be Vietnam Pro'),
+        heroHeadline: dto.heroHeadline?.trim() ?? (typeof prevTheme.hero_headline === 'string' ? prevTheme.hero_headline : ''),
+        bannerUrl: dto.bannerUrl?.trim() ?? (typeof prevTheme.banner_url === 'string' ? prevTheme.banner_url : ''),
+        logoUrl: dto.logoUrl?.trim() ?? (typeof prevTheme.logo_url === 'string' ? prevTheme.logo_url : ''),
+      },
+    };
   }
 }

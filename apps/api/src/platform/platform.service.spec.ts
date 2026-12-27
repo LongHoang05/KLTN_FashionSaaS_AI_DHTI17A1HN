@@ -322,4 +322,51 @@ describe('PlatformService (Super Admin UC-07, UC-08, UC-35)', () => {
       }),
     );
   });
+
+  it('updates tenant theme_config JSONB via support action inside runInTenant and logs audit_logs', async () => {
+    const { prismaTenant, client, tx } = makeMockPrisma();
+    client.tenant.findUnique.mockResolvedValue({
+      id: 'aaaaaaaa-0000-0000-0000-000000000001',
+      slug: 'urban-basic',
+      themeConfig: { color_primary: '#18181B', color_accent: '#0F766E', color_surface: '#FFFFFF' },
+    });
+
+    const service = new PlatformService(prismaTenant);
+    const res = await service.updateTenantTheme(
+      'aaaaaaaa-0000-0000-0000-000000000001',
+      {
+        colorPrimary: '#1b365d',
+        colorAccent: '#0f766e',
+        colorSurface: '#ffffff',
+        fontFamily: 'Be Vietnam Pro',
+        heroHeadline: 'Bộ sưu tập Linen mới',
+        reason: 'Hỗ trợ chủ shop đổi màu nhận diện theo yêu cầu qua hotline',
+      },
+      SUPER_ADMIN_ACTOR,
+    );
+
+    expect(res.themeConfig.colorPrimary).toBe('#1B365D');
+    expect(prismaTenant.runInTenant).toHaveBeenCalledWith(
+      'aaaaaaaa-0000-0000-0000-000000000001',
+      expect.any(Function),
+    );
+    expect(tx.tenant.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'aaaaaaaa-0000-0000-0000-000000000001' },
+        data: {
+          themeConfig: expect.objectContaining({
+            color_primary: '#1B365D',
+            color_accent: '#0F766E',
+            color_surface: '#FFFFFF',
+            hero_headline: 'Bộ sưu tập Linen mới',
+          }),
+        },
+      }),
+    );
+    expect(tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'TENANT_THEME_UPDATED_BY_SUPPORT' }),
+      }),
+    );
+  });
 });

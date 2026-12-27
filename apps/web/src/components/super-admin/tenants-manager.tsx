@@ -10,7 +10,9 @@ import {
   Eye,
   KeyRound,
   Loader2,
+  Palette,
   Plus,
+  RotateCcw,
   Search,
   ShieldAlert,
   SlidersHorizontal,
@@ -25,6 +27,7 @@ import {
   fetchTenantDetail,
   patchTenantPlan,
   patchTenantStatus,
+  patchTenantThemeAdmin,
   renewTenantSubscriptionAdmin,
   resetTenantOwnerPasswordAdmin,
   type SuperAdminTenantItem,
@@ -60,6 +63,23 @@ function slugify(raw: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 63);
+}
+
+function relativeLuminance(hex: string): number {
+  if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) return 0;
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function computeContrastRatio(hexA: string, hexB: string): number {
+  const l1 = relativeLuminance(hexA);
+  const l2 = relativeLuminance(hexB);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return Number(((lighter + 0.05) / (darker + 0.05)).toFixed(2));
 }
 
 export function SuperAdminTenantsManager() {
@@ -110,6 +130,18 @@ export function SuperAdminTenantsManager() {
     password: string;
   } | null>(null);
   const [copiedReset, setCopiedReset] = useState(false);
+
+  const [themePrimary, setThemePrimary] = useState('#18181B');
+  const [themeAccent, setThemeAccent] = useState('#0F766E');
+  const [themeSurface, setThemeSurface] = useState('#FFFFFF');
+  const [themeFont, setThemeFont] = useState<'Be Vietnam Pro' | 'Inter' | 'Space Grotesk'>(
+    'Be Vietnam Pro',
+  );
+  const [themeHeroHeadline, setThemeHeroHeadline] = useState('');
+  const [themeBannerUrl, setThemeBannerUrl] = useState('');
+  const [themeLogoUrl, setThemeLogoUrl] = useState('');
+  const [themeReason, setThemeReason] = useState('');
+  const [themeSubmitting, setThemeSubmitting] = useState(false);
 
   async function loadTenants() {
     setLoading(true);
@@ -451,6 +483,15 @@ export function SuperAdminTenantsManager() {
       vietqrConfigured: isPro,
       bankCode: isPro ? 'MB' : null,
       maskedBankAccount: isPro ? '****8888' : null,
+      themeConfig: {
+        colorPrimary: '#18181B',
+        colorAccent: '#0F766E',
+        colorSurface: '#FFFFFF',
+        fontFamily: 'Be Vietnam Pro',
+        heroHeadline: '',
+        bannerUrl: '',
+        logoUrl: '',
+      },
       plan: {
         code: tenant.planCode,
         name: tenant.planName,
@@ -484,6 +525,22 @@ export function SuperAdminTenantsManager() {
     };
   }
 
+  function hydrateThemeEditor(detail: TenantDetailData) {
+    const t = detail.themeConfig;
+    setThemePrimary(t.colorPrimary || '#18181B');
+    setThemeAccent(t.colorAccent || '#0F766E');
+    setThemeSurface(t.colorSurface || '#FFFFFF');
+    setThemeFont(
+      t.fontFamily === 'Inter' || t.fontFamily === 'Space Grotesk'
+        ? t.fontFamily
+        : 'Be Vietnam Pro',
+    );
+    setThemeHeroHeadline(t.heroHeadline ?? '');
+    setThemeBannerUrl(t.bannerUrl ?? '');
+    setThemeLogoUrl(t.logoUrl ?? '');
+    setThemeReason('');
+  }
+
   async function openTenantDetail(tenant: SuperAdminTenantItem) {
     setDetailOpen(true);
     setDetailLoading(true);
@@ -495,15 +552,93 @@ export function SuperAdminTenantsManager() {
 
     try {
       if (isPreviewMode) {
-        setDetailData(buildFallbackDetail(tenant));
+        const fallback = buildFallbackDetail(tenant);
+        setDetailData(fallback);
+        hydrateThemeEditor(fallback);
       } else {
         const res = await fetchTenantDetail(tenant.id);
         setDetailData(res);
+        hydrateThemeEditor(res);
       }
     } catch {
-      setDetailData(buildFallbackDetail(tenant));
+      const fallback = buildFallbackDetail(tenant);
+      setDetailData(fallback);
+      hydrateThemeEditor(fallback);
     } finally {
       setDetailLoading(false);
+    }
+  }
+
+  async function handleSaveTenantTheme(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!detailData) return;
+
+    const hexRegex = /^#[0-9A-Fa-f]{6}$/;
+    if (!hexRegex.test(themePrimary) || !hexRegex.test(themeAccent) || !hexRegex.test(themeSurface)) {
+      setFeedback({ kind: 'err', text: 'Mã màu phải đúng định dạng HEX 6 ký tự (ví dụ #18181B).' });
+      return;
+    }
+    const cleanReason = themeReason.trim();
+    if (cleanReason.length < 5) {
+      setFeedback({ kind: 'err', text: 'Vui lòng nhập lý do hỗ trợ chỉnh giao diện (tối thiểu 5 ký tự).' });
+      return;
+    }
+
+    setThemeSubmitting(true);
+    setFeedback(null);
+
+    try {
+      if (isPreviewMode) {
+        setDetailData((prev) =>
+          prev
+            ? {
+                ...prev,
+                themeConfig: {
+                  colorPrimary: themePrimary.toUpperCase(),
+                  colorAccent: themeAccent.toUpperCase(),
+                  colorSurface: themeSurface.toUpperCase(),
+                  fontFamily: themeFont,
+                  heroHeadline: themeHeroHeadline.trim(),
+                  bannerUrl: themeBannerUrl.trim(),
+                  logoUrl: themeLogoUrl.trim(),
+                },
+              }
+            : prev,
+        );
+        setFeedback({
+          kind: 'ok',
+          text: `Đã cập nhật giao diện theme_config cho ${detailData.name} (chế độ xem trước).`,
+        });
+      } else {
+        await patchTenantThemeAdmin(detailData.id, {
+          colorPrimary: themePrimary.toUpperCase(),
+          colorAccent: themeAccent.toUpperCase(),
+          colorSurface: themeSurface.toUpperCase(),
+          fontFamily: themeFont,
+          heroHeadline: themeHeroHeadline.trim(),
+          bannerUrl: themeBannerUrl.trim(),
+          logoUrl: themeLogoUrl.trim(),
+          reason: cleanReason,
+        });
+        const refreshed = await fetchTenantDetail(detailData.id);
+        setDetailData(refreshed);
+        hydrateThemeEditor(refreshed);
+        setFeedback({
+          kind: 'ok',
+          text: `Đã lưu cấu hình giao diện mới riêng cho cửa hàng ${detailData.name} và ghi nhận vào audit_logs.`,
+        });
+      }
+      setThemeReason('');
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text:
+          err instanceof SuperAdminApiError
+            ? err.message
+            : 'Không thể lưu cấu hình giao diện cho cửa hàng.',
+      });
+    } finally {
+      setThemeSubmitting(false);
     }
   }
 
@@ -1541,6 +1676,277 @@ export function SuperAdminTenantsManager() {
                       Super Admin chỉ xem trạng thái kỹ thuật và số tài khoản đã ẩn — tuyệt đối
                       không truy cập đơn hàng hay dữ liệu khách mua riêng của shop.
                     </p>
+                  </section>
+
+                  {/* Support: Customize Tenant Storefront Theme (theme_config JSONB) */}
+                  <section className="rounded-[8px] border border-border bg-surface p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Palette className="h-4 w-4 text-primary" aria-hidden="true" />
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Hỗ trợ chỉnh giao diện cửa hàng (theme_config)
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setThemePrimary('#18181B');
+                          setThemeAccent('#0F766E');
+                          setThemeSurface('#FFFFFF');
+                          setThemeFont('Be Vietnam Pro');
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        Mặc định trung tính
+                      </button>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                      Chỉ áp dụng riêng cho <span className="font-mono text-foreground">/s/{detailData.slug}</span> — không ảnh hưởng cửa hàng khác và được ghi vết vào{' '}
+                      <span className="font-mono">audit_logs</span>.
+                    </p>
+
+                    {/* Mini Live Preview + WCAG Contrast Guard */}
+                    {(() => {
+                      const ratioSurface = computeContrastRatio(themePrimary, themeSurface);
+                      const isDarkSurface = relativeLuminance(themeSurface) < 0.2;
+                      const previewText = isDarkSurface ? '#F8FAFC' : '#18181B';
+                      const wcagPass = ratioSurface >= 4.5;
+                      return (
+                        <div className="mt-3 space-y-2">
+                          <div
+                            className="flex items-center justify-between rounded-[6px] border border-border px-3.5 py-2.5"
+                            style={{ backgroundColor: themeSurface, color: previewText }}
+                          >
+                            <div>
+                              <p className="text-xs font-semibold tracking-wide uppercase">
+                                {detailData.name}
+                              </p>
+                              <p className="text-[11px] opacity-75">
+                                {themeHeroHeadline.trim() || 'Giao diện cửa hàng trực tiếp'}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className="rounded-[4px] px-2 py-0.5 text-[10px] font-semibold text-white"
+                                style={{ backgroundColor: themeAccent }}
+                              >
+                                AR / AI
+                              </span>
+                              <span
+                                className="rounded-[4px] px-2.5 py-1 text-[11px] font-medium text-white"
+                                style={{ backgroundColor: themePrimary }}
+                              >
+                                Mua ngay
+                              </span>
+                            </div>
+                          </div>
+                          <div
+                            className={`flex items-center justify-between rounded-[4px] px-2.5 py-1.5 text-[11px] ${
+                              wcagPass
+                                ? 'bg-success/10 text-success'
+                                : 'bg-warning/15 text-warning'
+                            }`}
+                          >
+                            <span>
+                              Kiểm tra tương phản WCAG (Chủ đạo / Nền):{' '}
+                              <strong className="tabular-nums">{ratioSurface}:1</strong>
+                            </span>
+                            <span className="font-medium">
+                              {wcagPass ? 'Đạt chuẩn (>= 4.5:1)' : 'Cảnh báo: tương phản thấp'}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    <form onSubmit={handleSaveTenantTheme} className="mt-3 space-y-3">
+                      <div className="grid grid-cols-3 gap-2.5">
+                        {[
+                          {
+                            id: 'themePrimary',
+                            label: 'Màu chủ đạo',
+                            val: themePrimary,
+                            set: setThemePrimary,
+                          },
+                          {
+                            id: 'themeAccent',
+                            label: 'Màu nhấn AI/AR',
+                            val: themeAccent,
+                            set: setThemeAccent,
+                          },
+                          {
+                            id: 'themeSurface',
+                            label: 'Màu nền Surface',
+                            val: themeSurface,
+                            set: setThemeSurface,
+                          },
+                        ].map((field) => (
+                          <div key={field.id}>
+                            <label
+                              htmlFor={field.id}
+                              className="block text-[11px] font-medium text-foreground"
+                            >
+                              {field.label}
+                            </label>
+                            <div className="mt-1 flex items-center gap-1.5 rounded-[6px] border border-border bg-surface px-2 py-1">
+                              <input
+                                type="color"
+                                aria-label={field.label}
+                                value={/^#[0-9A-Fa-f]{6}$/.test(field.val) ? field.val : '#18181B'}
+                                onChange={(e) => field.set(e.target.value.toUpperCase())}
+                                className="h-6 w-6 shrink-0 cursor-pointer border-0 bg-transparent p-0"
+                              />
+                              <input
+                                id={field.id}
+                                type="text"
+                                value={field.val}
+                                onChange={(e) => field.set(e.target.value.toUpperCase())}
+                                className="w-full min-w-0 bg-transparent font-mono text-[11px] text-foreground focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label
+                            htmlFor="themeFontSelect"
+                            className="block text-[11px] font-medium text-foreground"
+                          >
+                            Phông chữ
+                          </label>
+                          <select
+                            id="themeFontSelect"
+                            value={themeFont}
+                            onChange={(e) =>
+                              setThemeFont(
+                                e.target.value as 'Be Vietnam Pro' | 'Inter' | 'Space Grotesk',
+                              )
+                            }
+                            className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                          >
+                            <option value="Be Vietnam Pro">Be Vietnam Pro</option>
+                            <option value="Inter">Inter</option>
+                            <option value="Space Grotesk">Space Grotesk</option>
+                          </select>
+                        </div>
+                        <div>
+                          <span className="block text-[11px] font-medium text-foreground">
+                            Nền nhanh (Sáng / Tối)
+                          </span>
+                          <div className="mt-1 grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setThemeSurface('#FFFFFF')}
+                              className={`min-h-10 cursor-pointer rounded-[6px] border text-xs font-medium ${
+                                themeSurface === '#FFFFFF'
+                                  ? 'border-primary bg-surface-subtle text-primary'
+                                  : 'border-border bg-surface text-muted-foreground'
+                              }`}
+                            >
+                              Sáng
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setThemeSurface('#111827')}
+                              className={`min-h-10 cursor-pointer rounded-[6px] border text-xs font-medium ${
+                                themeSurface === '#111827'
+                                  ? 'border-primary bg-surface-subtle text-primary'
+                                  : 'border-border bg-surface text-muted-foreground'
+                              }`}
+                            >
+                              Tối
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="themeHeroHeadline"
+                          className="block text-[11px] font-medium text-foreground"
+                        >
+                          Tiêu đề Hero (tùy chọn)
+                        </label>
+                        <input
+                          id="themeHeroHeadline"
+                          type="text"
+                          maxLength={140}
+                          value={themeHeroHeadline}
+                          onChange={(e) => setThemeHeroHeadline(e.target.value)}
+                          placeholder="Ví dụ: Bộ sưu tập Thu Đông tối giản"
+                          className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-3 text-xs text-foreground focus:border-primary focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label
+                            htmlFor="themeLogoUrl"
+                            className="block text-[11px] font-medium text-foreground"
+                          >
+                            Logo URL (tùy chọn)
+                          </label>
+                          <input
+                            id="themeLogoUrl"
+                            type="text"
+                            maxLength={500}
+                            value={themeLogoUrl}
+                            onChange={(e) => setThemeLogoUrl(e.target.value)}
+                            placeholder="https://.../logo.png"
+                            className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-3 font-mono text-[11px] text-foreground focus:border-primary focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="themeBannerUrl"
+                            className="block text-[11px] font-medium text-foreground"
+                          >
+                            Banner URL (tùy chọn)
+                          </label>
+                          <input
+                            id="themeBannerUrl"
+                            type="text"
+                            maxLength={500}
+                            value={themeBannerUrl}
+                            onChange={(e) => setThemeBannerUrl(e.target.value)}
+                            placeholder="/images/storefront/hero-editorial.jpg"
+                            className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-3 font-mono text-[11px] text-foreground focus:border-primary focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="themeSupportReason"
+                          className="block text-[11px] font-medium text-foreground"
+                        >
+                          Lý do hỗ trợ chỉnh giao diện (bắt buộc lưu audit_logs)
+                        </label>
+                        <input
+                          id="themeSupportReason"
+                          type="text"
+                          required
+                          minLength={5}
+                          value={themeReason}
+                          onChange={(e) => setThemeReason(e.target.value)}
+                          placeholder="Ví dụ: Hỗ trợ chủ shop đổi màu thương hiệu theo yêu cầu qua Zalo"
+                          className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-3 text-xs text-foreground focus:border-primary focus:outline-none"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={themeSubmitting}
+                        className="min-h-11 w-full cursor-pointer rounded-[6px] border border-primary bg-primary px-4 text-xs font-medium text-primary-foreground disabled:opacity-60"
+                      >
+                        {themeSubmitting
+                          ? 'Đang lưu giao diện...'
+                          : 'Lưu giao diện riêng cho cửa hàng này'}
+                      </button>
+                    </form>
                   </section>
 
                   {/* Owner Profile & Password Reset */}
