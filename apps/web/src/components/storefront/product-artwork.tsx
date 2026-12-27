@@ -16,7 +16,7 @@ export interface ProductArtworkProps {
 
 export function resolveExternalImageSrc(src: string | null | undefined): string | null {
   if (!src) return null;
-  if (src.startsWith('http://') || src.startsWith('https://')) {
+  if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('/images/')) {
     return src;
   }
   return null;
