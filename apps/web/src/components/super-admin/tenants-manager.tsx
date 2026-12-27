@@ -1,0 +1,557 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Loader2, Search, ShieldAlert, SlidersHorizontal, X } from 'lucide-react';
+import {
+  FALLBACK_TENANTS,
+  SuperAdminApiError,
+  fetchSuperAdminTenants,
+  patchTenantPlan,
+  patchTenantStatus,
+  type SuperAdminTenantItem,
+} from './super-admin-api';
+import { SuperAdminShell } from './super-admin-shell';
+
+type StatusFilter = 'ALL' | 'ACTIVE' | 'SUSPENDED';
+
+export function SuperAdminTenantsManager() {
+  const [tenants, setTenants] = useState<SuperAdminTenantItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isPreviewMode, setIsPreviewMode] = useState(false);
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+
+  const [statusModalTenant, setStatusModalTenant] = useState<SuperAdminTenantItem | null>(null);
+  const [statusReason, setStatusReason] = useState('');
+
+  const [planModalTenant, setPlanModalTenant] = useState<SuperAdminTenantItem | null>(null);
+  const [nextPlanCode, setNextPlanCode] = useState<'FREE' | 'PRO'>('PRO');
+  const [planReason, setPlanReason] = useState('');
+  const [resetUsage, setResetUsage] = useState(false);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  async function loadTenants() {
+    setLoading(true);
+    try {
+      const live = await fetchSuperAdminTenants();
+      setTenants(live);
+      setIsPreviewMode(false);
+    } catch {
+      setTenants(FALLBACK_TENANTS);
+      setIsPreviewMode(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadTenants();
+  }, []);
+
+  const filtered = tenants.filter((t) => {
+    if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      t.name.toLowerCase().includes(q) ||
+      t.slug.toLowerCase().includes(q) ||
+      (t.contactEmail ?? '').toLowerCase().includes(q)
+    );
+  });
+
+  async function handleConfirmStatus(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!statusModalTenant) return;
+    const cleanReason = statusReason.trim();
+    if (cleanReason.length < 5) {
+      setFeedback({ kind: 'err', text: 'Vui lòng nhập lý do tối thiểu 5 ký tự.' });
+      return;
+    }
+
+    const nextStatus = statusModalTenant.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
+    setSubmitting(true);
+    setFeedback(null);
+
+    try {
+      if (isPreviewMode) {
+        setTenants((prev) =>
+          prev.map((item) =>
+            item.id === statusModalTenant.id
+              ? {
+                  ...item,
+                  status: nextStatus,
+                  suspendedReason: nextStatus === 'SUSPENDED' ? cleanReason : null,
+                }
+              : item,
+          ),
+        );
+        setFeedback({
+          kind: 'ok',
+          text: `Đã cập nhật trạng thái ${statusModalTenant.name} sang ${nextStatus} (chế độ xem trước).`,
+        });
+      } else {
+        await patchTenantStatus(statusModalTenant.id, { status: nextStatus, reason: cleanReason });
+        await loadTenants();
+        setFeedback({
+          kind: 'ok',
+          text: `Đã cập nhật trạng thái cửa hàng ${statusModalTenant.name} và ghi nhận vào nhật ký kiểm toán.`,
+        });
+      }
+      setStatusModalTenant(null);
+      setStatusReason('');
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof SuperAdminApiError ? err.message : 'Không thể cập nhật trạng thái cửa hàng.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleConfirmPlan(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!planModalTenant) return;
+    const cleanReason = planReason.trim();
+    if (cleanReason.length < 3) {
+      setFeedback({ kind: 'err', text: 'Vui lòng nhập lý do thay đổi gói thuê bao.' });
+      return;
+    }
+
+    setSubmitting(true);
+    setFeedback(null);
+
+    try {
+      if (isPreviewMode) {
+        const maxVton = nextPlanCode === 'PRO' ? 200 : 20;
+        const maxGpu = nextPlanCode === 'PRO' ? 12000 : 1200;
+        const maxLlm = nextPlanCode === 'PRO' ? 2000000 : 100000;
+        setTenants((prev) =>
+          prev.map((item) => {
+            if (item.id !== planModalTenant.id) return item;
+            const vtonUsed = resetUsage ? 0 : item.usage.vtonUsed;
+            const gpuSecondsUsed = resetUsage ? 0 : item.usage.gpuSecondsUsed;
+            const llmTokensUsed = resetUsage ? 0 : item.usage.llmTokensUsed;
+            const vtonPct = Math.min(100, Math.round((vtonUsed / maxVton) * 100));
+            const llmPct = Math.min(100, Math.round((llmTokensUsed / maxLlm) * 100));
+            return {
+              ...item,
+              planCode: nextPlanCode,
+              planName: nextPlanCode === 'PRO' ? 'Gói Chuyên nghiệp (PRO)' : 'Gói Miễn phí',
+              usage: {
+                vtonUsed,
+                maxVtonMonthly: maxVton,
+                gpuSecondsUsed,
+                maxGpuSeconds: maxGpu,
+                llmTokensUsed,
+                maxLlmTokens: maxLlm,
+                vtonPct,
+                llmPct,
+                alertLevel: Math.max(vtonPct, llmPct) >= 100 ? 'EXHAUSTED_100' : Math.max(vtonPct, llmPct) >= 80 ? 'WARNING_80' : 'OK',
+              },
+            };
+          }),
+        );
+        setFeedback({
+          kind: 'ok',
+          text: `Đã đổi gói của ${planModalTenant.name} sang ${nextPlanCode} (chế độ xem trước).`,
+        });
+      } else {
+        await patchTenantPlan(planModalTenant.id, {
+          planCode: nextPlanCode,
+          reason: cleanReason,
+          resetUsage,
+        });
+        await loadTenants();
+        setFeedback({
+          kind: 'ok',
+          text: `Đã đổi gói cửa hàng ${planModalTenant.name} sang ${nextPlanCode} thành công.`,
+        });
+      }
+      setPlanModalTenant(null);
+      setPlanReason('');
+      setResetUsage(false);
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof SuperAdminApiError ? err.message : 'Không thể cập nhật gói thuê bao.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <SuperAdminShell
+      title="Quản lý cửa hàng (Tenants)"
+      subtitle="Theo dõi trạng thái hoạt động, hạn mức GPU/AI và cấu hình gói FREE/PRO cho từng cửa hàng mà không truy cập đơn hàng riêng tư."
+    >
+      {isPreviewMode ? (
+        <div
+          role="status"
+          className="mb-5 flex items-start gap-2.5 rounded-[8px] border border-warning/40 bg-warning/10 px-4 py-3 text-xs text-warning"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            Đang ở chế độ xem trước cục bộ (chưa bật PostgreSQL hoặc chưa đăng nhập tài khoản Super
+            Admin). Bạn vẫn có thể thao tác thử các hộp thoại Khóa/Mở và Đổi gói.
+          </span>
+        </div>
+      ) : null}
+
+      {feedback ? (
+        <div
+          role="alert"
+          className={`mb-5 flex items-center gap-2 rounded-[8px] border px-4 py-3 text-sm ${
+            feedback.kind === 'ok'
+              ? 'border-success/40 bg-success/10 text-success'
+              : 'border-danger/40 bg-danger/10 text-danger'
+          }`}
+        >
+          {feedback.kind === 'ok' ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
+          <span>{feedback.text}</span>
+        </div>
+      ) : null}
+
+      {/* Filter Bar */}
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:max-w-sm">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Tìm theo tên cửa hàng, slug hoặc email..."
+            aria-label="Tìm kiếm cửa hàng"
+            className="min-h-11 w-full rounded-[6px] border border-border bg-surface pl-10 pr-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5" role="tablist" aria-label="Lọc theo trạng thái">
+          {(
+            [
+              { key: 'ALL', label: 'Tất cả' },
+              { key: 'ACTIVE', label: 'Đang hoạt động' },
+              { key: 'SUSPENDED', label: 'Tạm khóa' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === item.key}
+              onClick={() => setStatusFilter(item.key)}
+              className={`min-h-11 cursor-pointer rounded-[6px] border px-3.5 text-xs font-medium transition-colors ${
+                statusFilter === item.key
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-surface text-foreground hover:bg-surface-subtle'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Tenants Table */}
+      <div className="overflow-x-auto rounded-[8px] border border-border bg-surface">
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            Đang tải danh sách cửa hàng...
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="py-16 text-center text-sm text-muted-foreground">
+            Không tìm thấy cửa hàng nào phù hợp bộ lọc hiện tại.
+          </div>
+        ) : (
+          <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-border bg-surface-subtle text-xs font-medium text-muted-foreground">
+                <th className="px-4 py-3">Cửa hàng</th>
+                <th className="px-4 py-3">Trạng thái</th>
+                <th className="px-4 py-3">Gói</th>
+                <th className="px-4 py-3">Hạn mức VTON</th>
+                <th className="px-4 py-3">GPU / LLM</th>
+                <th className="px-4 py-3 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {filtered.map((tenant) => (
+                <tr key={tenant.id} className="hover:bg-surface-subtle/60">
+                  <td className="px-4 py-4">
+                    <p className="font-semibold text-foreground">{tenant.name}</p>
+                    <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                      /s/{tenant.slug} · {tenant.orderPrefix}-
+                    </p>
+                    {tenant.suspendedReason ? (
+                      <p className="mt-1 text-xs text-danger">Lý do khóa: {tenant.suspendedReason}</p>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-4">
+                    <span
+                      className={`inline-flex rounded-[4px] px-2 py-0.5 text-xs font-medium ${
+                        tenant.status === 'ACTIVE'
+                          ? 'bg-success/10 text-success'
+                          : tenant.status === 'SUSPENDED'
+                            ? 'bg-danger/10 text-danger'
+                            : 'bg-warning/10 text-warning'
+                      }`}
+                    >
+                      {tenant.status === 'ACTIVE'
+                        ? 'Hoạt động'
+                        : tenant.status === 'SUSPENDED'
+                          ? 'Tạm khóa'
+                          : tenant.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-4">
+                    <span className="inline-flex rounded-[4px] border border-border bg-surface-subtle px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                      {tenant.planCode}
+                    </span>
+                  </td>
+                  <td className="px-4 py-4">
+                    <div className="w-36">
+                      <div className="flex justify-between text-xs tabular-nums">
+                        <span>
+                          {tenant.usage.vtonUsed}/{tenant.usage.maxVtonMonthly}
+                        </span>
+                        <span className="font-medium">{tenant.usage.vtonPct}%</span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-border">
+                        <div
+                          className={`h-full rounded-full ${
+                            tenant.usage.alertLevel === 'EXHAUSTED_100'
+                              ? 'bg-danger'
+                              : tenant.usage.alertLevel === 'WARNING_80'
+                                ? 'bg-warning'
+                                : 'bg-accent'
+                          }`}
+                          style={{ width: `${tenant.usage.vtonPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-4 text-xs tabular-nums text-muted-foreground">
+                    <p>
+                      GPU: {tenant.usage.gpuSecondsUsed}/{tenant.usage.maxGpuSeconds}s
+                    </p>
+                    <p className="mt-0.5">
+                      LLM: {tenant.usage.llmTokensUsed.toLocaleString('vi-VN')} tokens
+                    </p>
+                  </td>
+                  <td className="px-4 py-4 text-right">
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPlanModalTenant(tenant);
+                          setNextPlanCode(tenant.planCode === 'PRO' ? 'FREE' : 'PRO');
+                          setPlanReason('');
+                          setResetUsage(false);
+                        }}
+                        className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[6px] border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                        Đổi gói
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStatusModalTenant(tenant);
+                          setStatusReason('');
+                        }}
+                        className={`inline-flex min-h-10 cursor-pointer items-center rounded-[6px] border px-3 text-xs font-medium transition-colors ${
+                          tenant.status === 'SUSPENDED'
+                            ? 'border-success/40 text-success hover:bg-success/10'
+                            : 'border-danger/40 text-danger hover:bg-danger/10'
+                        }`}
+                      >
+                        {tenant.status === 'SUSPENDED' ? 'Mở khóa' : 'Tạm khóa'}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Modal: Suspend / Reactivate Tenant (UC-08 mandatory reason) */}
+      {statusModalTenant ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="status-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4"
+        >
+          <form
+            onSubmit={handleConfirmStatus}
+            className="w-full max-w-md rounded-[8px] border border-border bg-surface p-6 shadow-md"
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="status-modal-title" className="text-base font-semibold text-foreground">
+                {statusModalTenant.status === 'SUSPENDED'
+                  ? `Mở khóa cửa hàng ${statusModalTenant.name}`
+                  : `Tạm khóa cửa hàng ${statusModalTenant.name}`}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setStatusModalTenant(null)}
+                aria-label="Đóng hộp thoại"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[4px] text-muted-foreground hover:bg-surface-subtle"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+              Mọi thay đổi trạng thái cửa hàng bắt buộc ghi rõ lý do và được lưu vĩnh viễn trong
+              nhật ký kiểm toán hệ thống.
+            </p>
+            <div className="mt-4">
+              <label htmlFor="statusReason" className="block text-sm font-medium text-foreground">
+                Lý do thực hiện (tối thiểu 5 ký tự)
+              </label>
+              <textarea
+                id="statusReason"
+                required
+                minLength={5}
+                rows={3}
+                value={statusReason}
+                onChange={(e) => setStatusReason(e.target.value)}
+                placeholder="Ví dụ: Tạm ngưng để xác minh thông tin thanh toán của cửa hàng..."
+                className="mt-1.5 w-full rounded-[6px] border border-border bg-surface p-3 text-sm text-foreground focus:border-primary focus:outline-none"
+              />
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setStatusModalTenant(null)}
+                className="min-h-11 cursor-pointer rounded-[6px] border border-border bg-surface px-4 text-sm font-medium text-foreground hover:bg-surface-subtle"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className={`min-h-11 cursor-pointer rounded-[6px] px-5 text-sm font-medium text-white disabled:opacity-60 ${
+                  statusModalTenant.status === 'SUSPENDED' ? 'bg-success' : 'bg-danger'
+                }`}
+              >
+                {submitting ? 'Đang xử lý...' : 'Xác nhận'}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {/* Modal: Update Plan FREE / PRO */}
+      {planModalTenant ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="plan-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4"
+        >
+          <form
+            onSubmit={handleConfirmPlan}
+            className="w-full max-w-md rounded-[8px] border border-border bg-surface p-6 shadow-md"
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="plan-modal-title" className="text-base font-semibold text-foreground">
+                Cấu hình gói cho {planModalTenant.name}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setPlanModalTenant(null)}
+                aria-label="Đóng hộp thoại"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[4px] text-muted-foreground hover:bg-surface-subtle"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Chọn gói">
+              {(
+                [
+                  { code: 'FREE', title: 'Gói FREE', desc: '50 SP · 20 VTON/tháng' },
+                  { code: 'PRO', title: 'Gói PRO', desc: '1.000 SP · 200 VTON/tháng' },
+                ] as const
+              ).map((plan) => (
+                <button
+                  key={plan.code}
+                  type="button"
+                  role="radio"
+                  aria-checked={nextPlanCode === plan.code}
+                  onClick={() => setNextPlanCode(plan.code)}
+                  className={`cursor-pointer rounded-[6px] border p-3.5 text-left transition-colors ${
+                    nextPlanCode === plan.code
+                      ? 'border-primary bg-surface-subtle ring-1 ring-primary'
+                      : 'border-border bg-surface hover:bg-surface-subtle'
+                  }`}
+                >
+                  <p className="text-sm font-semibold text-foreground">{plan.title}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{plan.desc}</p>
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-4">
+              <label htmlFor="planReason" className="block text-sm font-medium text-foreground">
+                Ghi chú cập nhật gói
+              </label>
+              <input
+                id="planReason"
+                type="text"
+                required
+                minLength={3}
+                value={planReason}
+                onChange={(e) => setPlanReason(e.target.value)}
+                placeholder="Ví dụ: Gia hạn gói PRO chu kỳ tháng 12"
+                className="mt-1.5 min-h-11 w-full rounded-[6px] border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
+              />
+            </div>
+
+            <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2.5 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={resetUsage}
+                onChange={(e) => setResetUsage(e.target.checked)}
+                className="h-4 w-4 rounded border-border accent-primary"
+              />
+              <span>Đặt lại bộ đếm hạn mức VTON &amp; LLM về 0 cho chu kỳ mới</span>
+            </label>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPlanModalTenant(null)}
+                className="min-h-11 cursor-pointer rounded-[6px] border border-border bg-surface px-4 text-sm font-medium text-foreground hover:bg-surface-subtle"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="min-h-11 cursor-pointer rounded-[6px] bg-primary px-5 text-sm font-medium text-primary-foreground disabled:opacity-60"
+              >
+                {submitting ? 'Đang lưu...' : 'Lưu cấu hình gói'}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+    </SuperAdminShell>
+  );
+}

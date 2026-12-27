@@ -77,6 +77,11 @@ export function LoginRegisterPanel() {
               password,
             });
       setSession(data);
+      try {
+        window.sessionStorage.setItem('kltn_access_token', data.accessToken);
+      } catch {
+        // Ignore sessionStorage restrictions
+      }
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorBanner({ code: err.code, message: err.message });

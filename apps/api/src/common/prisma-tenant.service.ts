@@ -1,8 +1,27 @@
 import { Injectable, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function loadLocalEnvIfPresent(): void {
+  if (process.env.DATABASE_URL || process.env.NODE_ENV === 'test') {
+    return;
+  }
+  const loader = (process as unknown as { loadEnvFile?: (path?: string) => void }).loadEnvFile;
+  if (typeof loader !== 'function') {
+    return;
+  }
+  const candidates = [resolve(process.cwd(), '.env'), resolve(process.cwd(), 'apps/api/.env')];
+  for (const file of candidates) {
+    if (existsSync(file)) {
+      loader(file);
+      break;
+    }
+  }
+}
 
 /**
  * Multi-tenant Prisma service enforcing PostgreSQL 16 FORCE RLS.
@@ -18,6 +37,9 @@ export class PrismaTenantService implements OnModuleInit, OnModuleDestroy {
   readonly client: PrismaClient;
 
   constructor(@Optional() prismaClient?: PrismaClient) {
+    if (!prismaClient) {
+      loadLocalEnvIfPresent();
+    }
     this.client = prismaClient ?? new PrismaClient();
   }
 

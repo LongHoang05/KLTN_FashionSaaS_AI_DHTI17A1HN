@@ -1,0 +1,527 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import type { JwtUserPayload } from '../auth/auth.types.js';
+import { PrismaTenantService } from '../common/prisma-tenant.service.js';
+import type {
+  QueryAiUsageLogsDto,
+  QueryTenantsDto,
+  UpdateTenantPlanDto,
+  UpdateTenantStatusDto,
+} from './dto/platform.dto.js';
+
+export type QuotaAlertLevel = 'OK' | 'WARNING_80' | 'EXHAUSTED_100';
+
+export interface SuperAdminTenantItem {
+  id: string;
+  slug: string;
+  name: string;
+  status: string;
+  orderPrefix: string;
+  contactEmail: string | null;
+  suspendedReason: string | null;
+  createdAt: string;
+  planCode: string;
+  planName: string;
+  usage: {
+    vtonUsed: number;
+    maxVtonMonthly: number;
+    gpuSecondsUsed: number;
+    maxGpuSeconds: number;
+    llmTokensUsed: number;
+    maxLlmTokens: number;
+    vtonPct: number;
+    llmPct: number;
+    alertLevel: QuotaAlertLevel;
+  };
+}
+
+export interface PlatformOverviewResult {
+  tenants: {
+    total: number;
+    active: number;
+    suspended: number;
+    provisioning: number;
+    proCount: number;
+    freeCount: number;
+  };
+  vtonQueue: {
+    validating: number;
+    queued: number;
+    processing: number;
+    completed24h: number;
+    failed24h: number;
+    cacheHitRatePct: number;
+  };
+  aiResources24h: {
+    totalCalls: number;
+    totalTokensGenerated: number;
+    totalGpuSeconds: number;
+    peakVramMb: number;
+    errorCount: number;
+    errorRatePct: number;
+  };
+  topTenantsByUsage: SuperAdminTenantItem[];
+  recentAuditLogs: Array<{
+    id: string;
+    tenantId: string | null;
+    tenantSlug: string | null;
+    actorRole: string;
+    action: string;
+    entityType: string;
+    reason: string | null;
+    createdAt: string;
+  }>;
+}
+
+const DEFAULT_PLANS: Record<
+  'FREE' | 'PRO',
+  {
+    code: 'FREE' | 'PRO';
+    name: string;
+    maxProducts: number;
+    maxStaff: number;
+    maxVtonMonthly: number;
+    maxGpuSeconds: number;
+    maxLlmTokens: number;
+    priceVndMonth: number;
+  }
+> = {
+  FREE: {
+    code: 'FREE',
+    name: 'Gói Miễn phí (Khởi đầu)',
+    maxProducts: 50,
+    maxStaff: 2,
+    maxVtonMonthly: 20,
+    maxGpuSeconds: 1200,
+    maxLlmTokens: 100000,
+    priceVndMonth: 0,
+  },
+  PRO: {
+    code: 'PRO',
+    name: 'Gói Chuyên nghiệp (PRO)',
+    maxProducts: 1000,
+    maxStaff: 15,
+    maxVtonMonthly: 200,
+    maxGpuSeconds: 12000,
+    maxLlmTokens: 2000000,
+    priceVndMonth: 499000,
+  },
+};
+
+function computePct(used: number, max: number): number {
+  if (max <= 0) return 0;
+  return Math.min(100, Math.round((used / max) * 100));
+}
+
+function resolveQuotaAlert(vtonPct: number, llmPct: number): QuotaAlertLevel {
+  const peak = Math.max(vtonPct, llmPct);
+  if (peak >= 100) return 'EXHAUSTED_100';
+  if (peak >= 80) return 'WARNING_80';
+  return 'OK';
+}
+
+@Injectable()
+export class PlatformService {
+  constructor(private readonly prismaTenant: PrismaTenantService) {}
+
+  private runAsSuperAdmin<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return this.prismaTenant.client.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.is_super_admin', 'true', true)`;
+      return fn(tx);
+    });
+  }
+
+  async listTenants(query: QueryTenantsDto): Promise<SuperAdminTenantItem[]> {
+    const search = query.search?.trim();
+    const where: Prisma.TenantWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: 'insensitive' } },
+              { slug: { contains: search, mode: 'insensitive' } },
+              { contactEmail: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+
+    const tenants = await this.runAsSuperAdmin((tx) =>
+      tx.tenant.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          subscriptions: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            include: { plan: true },
+          },
+        },
+      }),
+    );
+
+    return tenants.map((t) => {
+      const sub = t.subscriptions[0];
+      const plan = sub?.plan;
+      const maxVton = plan?.maxVtonMonthly ?? DEFAULT_PLANS.FREE.maxVtonMonthly;
+      const maxGpu = plan?.maxGpuSeconds ?? DEFAULT_PLANS.FREE.maxGpuSeconds;
+      const maxLlm = plan?.maxLlmTokens ?? DEFAULT_PLANS.FREE.maxLlmTokens;
+      const vtonUsed = sub?.vtonUsed ?? 0;
+      const gpuSecondsUsed = sub?.gpuSecondsUsed ?? 0;
+      const llmTokensUsed = sub?.llmTokensUsed ?? 0;
+      const vtonPct = computePct(vtonUsed, maxVton);
+      const llmPct = computePct(llmTokensUsed, maxLlm);
+
+      return {
+        id: t.id,
+        slug: t.slug,
+        name: t.name,
+        status: t.status,
+        orderPrefix: t.orderPrefix,
+        contactEmail: t.contactEmail,
+        suspendedReason: t.suspendedReason,
+        createdAt: t.createdAt.toISOString(),
+        planCode: plan?.code ?? 'FREE',
+        planName: plan?.name ?? DEFAULT_PLANS.FREE.name,
+        usage: {
+          vtonUsed,
+          maxVtonMonthly: maxVton,
+          gpuSecondsUsed,
+          maxGpuSeconds: maxGpu,
+          llmTokensUsed,
+          maxLlmTokens: maxLlm,
+          vtonPct,
+          llmPct,
+          alertLevel: resolveQuotaAlert(vtonPct, llmPct),
+        },
+      };
+    });
+  }
+
+  async getOverview(): Promise<PlatformOverviewResult> {
+    const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    const [tenants, telemetry] = await Promise.all([
+      this.listTenants({}),
+      this.runAsSuperAdmin(async (tx) => {
+        const vtonJobs24h = await tx.vtonJob.findMany({
+          where: { createdAt: { gte: since24h } },
+          select: { status: true, isCacheHit: true },
+        });
+        const activeVtonJobs = await tx.vtonJob.findMany({
+          where: { status: { in: ['VALIDATING', 'QUEUED', 'PROCESSING'] } },
+          select: { status: true },
+        });
+        const aiLogs24h = await tx.aiUsageLog.findMany({
+          where: { createdAt: { gte: since24h } },
+          select: {
+            tokensGenerated: true,
+            gpuSeconds: true,
+            vramPeakMb: true,
+            status: true,
+          },
+        });
+        const auditLogs = await tx.auditLog.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 8,
+          include: { tenant: { select: { slug: true } } },
+        });
+        return { vtonJobs24h, activeVtonJobs, aiLogs24h, auditLogs };
+      }),
+    ]);
+
+    const { vtonJobs24h, activeVtonJobs, aiLogs24h, auditLogs } = telemetry;
+
+    const active = tenants.filter((t) => t.status === 'ACTIVE').length;
+    const suspended = tenants.filter((t) => t.status === 'SUSPENDED').length;
+    const provisioning = tenants.filter((t) => t.status === 'PROVISIONING').length;
+    const proCount = tenants.filter((t) => t.planCode === 'PRO').length;
+    const freeCount = tenants.length - proCount;
+
+    const validating = activeVtonJobs.filter((j) => j.status === 'VALIDATING').length;
+    const queued = activeVtonJobs.filter((j) => j.status === 'QUEUED').length;
+    const processing = activeVtonJobs.filter((j) => j.status === 'PROCESSING').length;
+    const completed24h = vtonJobs24h.filter((j) => j.status === 'COMPLETED').length;
+    const failed24h = vtonJobs24h.filter(
+      (j) => j.status === 'FAILED' || j.status === 'TIMEOUT' || j.status === 'REJECTED',
+    ).length;
+    const cacheHits = vtonJobs24h.filter((j) => j.isCacheHit).length;
+    const cacheHitRatePct =
+      vtonJobs24h.length > 0 ? Math.round((cacheHits / vtonJobs24h.length) * 100) : 0;
+
+    let totalTokensGenerated = 0;
+    let totalGpuSeconds = 0;
+    let peakVramMb = 0;
+    let errorCount = 0;
+
+    for (const log of aiLogs24h) {
+      totalTokensGenerated += log.tokensGenerated ?? 0;
+      totalGpuSeconds += log.gpuSeconds ?? 0;
+      if ((log.vramPeakMb ?? 0) > peakVramMb) {
+        peakVramMb = log.vramPeakMb ?? 0;
+      }
+      if (log.status !== 'SUCCESS' && log.status !== 'CACHE_HIT') {
+        errorCount += 1;
+      }
+    }
+
+    const errorRatePct =
+      aiLogs24h.length > 0 ? Number(((errorCount / aiLogs24h.length) * 100).toFixed(1)) : 0;
+
+    const topTenantsByUsage = [...tenants]
+      .sort((a, b) => b.usage.vtonPct - a.usage.vtonPct || b.usage.gpuSecondsUsed - a.usage.gpuSecondsUsed)
+      .slice(0, 5);
+
+    return {
+      tenants: {
+        total: tenants.length,
+        active,
+        suspended,
+        provisioning,
+        proCount,
+        freeCount,
+      },
+      vtonQueue: {
+        validating,
+        queued,
+        processing,
+        completed24h,
+        failed24h,
+        cacheHitRatePct,
+      },
+      aiResources24h: {
+        totalCalls: aiLogs24h.length,
+        totalTokensGenerated,
+        totalGpuSeconds: Number(totalGpuSeconds.toFixed(2)),
+        peakVramMb,
+        errorCount,
+        errorRatePct,
+      },
+      topTenantsByUsage,
+      recentAuditLogs: auditLogs.map((a) => ({
+        id: a.id,
+        tenantId: a.tenantId,
+        tenantSlug: a.tenant?.slug ?? null,
+        actorRole: a.actorRole,
+        action: a.action,
+        entityType: a.entityType,
+        reason: a.reason,
+        createdAt: a.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async updateTenantStatus(
+    tenantId: string,
+    dto: UpdateTenantStatusDto,
+    actor: JwtUserPayload,
+  ): Promise<{ id: string; slug: string; status: string; suspendedReason: string | null }> {
+    const cleanReason = dto.reason.trim();
+    if (cleanReason.length < 5) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Bắt buộc nhập lý do tối thiểu 5 ký tự khi thay đổi trạng thái cửa hàng',
+      });
+    }
+
+    const existing = await this.prismaTenant.client.tenant.findUnique({ where: { id: tenantId } });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Không tìm thấy cửa hàng yêu cầu',
+      });
+    }
+
+    const updated = await this.prismaTenant.runInTenant(tenantId, async (tx) => {
+      const next = await tx.tenant.update({
+        where: { id: tenantId },
+        data: {
+          status: dto.status,
+          suspendedReason: dto.status === 'SUSPENDED' ? cleanReason : null,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          actorId: actor.sub,
+          actorRole: actor.role,
+          action: dto.status === 'SUSPENDED' ? 'TENANT_SUSPENDED' : 'TENANT_REACTIVATED',
+          entityType: 'tenants',
+          entityId: tenantId,
+          oldValue: { status: existing.status, suspendedReason: existing.suspendedReason },
+          newValue: { status: next.status, suspendedReason: next.suspendedReason },
+          reason: cleanReason,
+        },
+      });
+
+      return next;
+    });
+
+    return {
+      id: updated.id,
+      slug: updated.slug,
+      status: updated.status,
+      suspendedReason: updated.suspendedReason,
+    };
+  }
+
+  async updateTenantPlan(
+    tenantId: string,
+    dto: UpdateTenantPlanDto,
+    actor: JwtUserPayload,
+  ): Promise<{ tenantId: string; planCode: string; status: string }> {
+    const tenant = await this.prismaTenant.client.tenant.findUnique({ where: { id: tenantId } });
+    if (!tenant) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Không tìm thấy cửa hàng yêu cầu',
+      });
+    }
+
+    const result = await this.prismaTenant.runInTenant(tenantId, async (tx) => {
+      let targetPlan = await tx.plan.findUnique({ where: { code: dto.planCode } });
+      if (!targetPlan) {
+        targetPlan = await tx.plan.create({ data: DEFAULT_PLANS[dto.planCode] });
+      }
+
+      const currentSub = await tx.subscription.findFirst({
+        where: { tenantId },
+        orderBy: { createdAt: 'desc' },
+        include: { plan: true },
+      });
+
+      const nextStatus = dto.planCode === 'PRO' ? 'SUB_ACTIVE' : 'FREE';
+      const now = new Date();
+      const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+      if (currentSub) {
+        await tx.subscription.update({
+          where: { id: currentSub.id },
+          data: {
+            planId: targetPlan.id,
+            status: nextStatus,
+            ...(dto.resetUsage ? { vtonUsed: 0, gpuSecondsUsed: 0, llmTokensUsed: 0 } : {}),
+            periodEnd,
+          },
+        });
+      } else {
+        await tx.subscription.create({
+          data: {
+            tenantId,
+            planId: targetPlan.id,
+            status: nextStatus,
+            periodStart: now,
+            periodEnd,
+          },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          actorId: actor.sub,
+          actorRole: actor.role,
+          action: 'TENANT_PLAN_UPDATED',
+          entityType: 'subscriptions',
+          entityId: currentSub?.id ?? tenantId,
+          oldValue: { planCode: currentSub?.plan.code ?? null },
+          newValue: { planCode: targetPlan.code, resetUsage: Boolean(dto.resetUsage) },
+          reason: dto.reason.trim(),
+        },
+      });
+
+      return { tenantId, planCode: targetPlan.code, status: nextStatus };
+    });
+
+    return result;
+  }
+
+  async listAiUsageLogs(query: QueryAiUsageLogsDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 25;
+    const where: Prisma.AiUsageLogWhereInput = {
+      ...(query.tenantId ? { tenantId: query.tenantId } : {}),
+      ...(query.featureType ? { featureType: query.featureType } : {}),
+      ...(query.status ? { status: query.status } : {}),
+    };
+
+    const { items, total, agg } = await this.runAsSuperAdmin(async (tx) => {
+      const rows = await tx.aiUsageLog.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+        include: {
+          tenant: { select: { slug: true, name: true } },
+        },
+      });
+      const count = await tx.aiUsageLog.count({ where });
+      const aggregate = await tx.aiUsageLog.aggregate({
+        where,
+        _sum: { tokensGenerated: true, gpuSeconds: true, computeMs: true },
+        _max: { vramPeakMb: true },
+      });
+      return { items: rows, total: count, agg: aggregate };
+    });
+
+    return {
+      items: items.map((row) => ({
+        id: row.id,
+        tenantId: row.tenantId,
+        tenantSlug: row.tenant.slug,
+        tenantName: row.tenant.name,
+        featureType: row.featureType,
+        modelName: row.modelName,
+        tokensPrompt: row.tokensPrompt ?? 0,
+        tokensGenerated: row.tokensGenerated ?? 0,
+        computeMs: row.computeMs,
+        gpuSeconds: Number((row.gpuSeconds ?? 0).toFixed(2)),
+        vramPeakMb: row.vramPeakMb ?? 0,
+        isCacheHit: row.isCacheHit,
+        quotaCharged: row.quotaCharged,
+        status: row.status,
+        errorCode: row.errorCode,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      summary: {
+        totalCalls: total,
+        totalTokensGenerated: agg._sum.tokensGenerated ?? 0,
+        totalGpuSeconds: Number((agg._sum.gpuSeconds ?? 0).toFixed(2)),
+        totalComputeMs: agg._sum.computeMs ?? 0,
+        maxVramPeakMb: agg._max.vramPeakMb ?? 0,
+      },
+      meta: { page, limit, total },
+    };
+  }
+
+  async listAuditLogs(tenantId?: string, limit = 50) {
+    const safeLimit = Math.min(100, Math.max(1, limit));
+    const logs = await this.runAsSuperAdmin((tx) =>
+      tx.auditLog.findMany({
+        where: tenantId ? { tenantId } : undefined,
+        orderBy: { createdAt: 'desc' },
+        take: safeLimit,
+        include: {
+          tenant: { select: { slug: true, name: true } },
+          actor: { select: { email: true, fullName: true } },
+        },
+      }),
+    );
+
+    return logs.map((row) => ({
+      id: row.id,
+      tenantId: row.tenantId,
+      tenantSlug: row.tenant?.slug ?? null,
+      tenantName: row.tenant?.name ?? null,
+      actorEmail: row.actor?.email ?? null,
+      actorName: row.actor?.fullName ?? null,
+      actorRole: row.actorRole,
+      action: row.action,
+      entityType: row.entityType,
+      entityId: row.entityId,
+      reason: row.reason,
+      createdAt: row.createdAt.toISOString(),
+    }));
+  }
+}
