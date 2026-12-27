@@ -312,7 +312,7 @@ export function SuperAdminOverviewDashboard() {
               </p>
             </div>
             <Link
-              href="/super-admin/ai-logs"
+              href="/super-admin/audit-logs"
               className="text-xs font-medium text-primary underline-offset-4 hover:underline"
             >
               Xem chi tiết
