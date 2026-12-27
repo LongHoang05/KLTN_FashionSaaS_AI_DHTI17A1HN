@@ -2,16 +2,62 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsEmail,
   IsIn,
   IsInt,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
   MinLength,
   ValidateIf,
 } from 'class-validator';
+
+export class CreateTenantByAdminDto {
+  @ApiProperty({ example: 'Linen Atelier' })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(150)
+  shopName!: string;
+
+  @ApiProperty({ example: 'linen-atelier' })
+  @IsString()
+  @MinLength(3)
+  @MaxLength(63)
+  @Matches(/^[a-z0-9-]+$/, { message: 'Slug chỉ gồm chữ thường, số và dấu gạch ngang' })
+  slug!: string;
+
+  @ApiProperty({ example: 'Nguyễn Chủ Shop' })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  fullName!: string;
+
+  @ApiProperty({ example: '0912345678' })
+  @IsString()
+  @Matches(/^[0-9+\-\s]{9,20}$/, { message: 'Số điện thoại không hợp lệ' })
+  phone!: string;
+
+  @ApiProperty({ example: 'owner@linen-atelier.vn' })
+  @IsEmail()
+  @MaxLength(190)
+  email!: string;
+
+  @ApiProperty({ example: 'ShopPass2026' })
+  @IsString()
+  @MinLength(8, { message: 'Mật khẩu tối thiểu 8 ký tự' })
+  @MaxLength(128)
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d).+$/, {
+    message: 'Mật khẩu phải gồm cả chữ cái và chữ số',
+  })
+  password!: string;
+
+  @ApiProperty({ enum: ['FREE', 'PRO'], default: 'PRO' })
+  @IsIn(['FREE', 'PRO'])
+  planCode!: 'FREE' | 'PRO';
+}
 
 export class UpdateTenantStatusDto {
   @ApiProperty({ enum: ['ACTIVE', 'SUSPENDED'] })

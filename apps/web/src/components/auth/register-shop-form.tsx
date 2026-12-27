@@ -114,7 +114,7 @@ const PRESETS: ThemePresetOption[] = [
 const STEPS = [
   { num: 1, label: 'Thông tin cửa hàng' },
   { num: 2, label: 'Chọn phong cách' },
-  { num: 3, label: 'Mở bán ngay' },
+  { num: 3, label: 'Chờ duyệt kích hoạt' },
 ] as const;
 
 function slugifyShopName(raw: string): string {
@@ -326,37 +326,38 @@ export function RegisterShopForm() {
 
       {created ? (
         <main className="mx-auto max-w-2xl px-4 py-16 sm:px-8">
-          <div className="border-t-2 border-success pt-8">
-            <div className="inline-flex items-center gap-2 text-sm font-semibold text-success">
+          <div className="border-t-2 border-warning pt-8">
+            <div className="inline-flex items-center gap-2 text-sm font-semibold text-warning">
               <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-              <span>Cửa hàng của bạn đã sẵn sàng</span>
+              <span>Yêu cầu mở cửa hàng đã được gửi — Đang chờ Super Admin duyệt</span>
             </div>
             <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
-              Chào mừng {created.tenant.name}
+              Đã tiếp nhận hồ sơ {created.tenant.name}
             </h1>
             <p className="mt-3 max-w-xl text-base leading-relaxed text-muted-foreground">
-              Không gian bán hàng riêng tại{' '}
+              Đường dẫn{' '}
               <span className="font-mono text-sm font-medium text-foreground">
                 /s/{created.tenant.slug}
               </span>{' '}
-              đã được kích hoạt với gói Khởi đầu miễn phí, danh mục mẫu và mã đơn hàng{' '}
-              <span className="font-mono text-sm font-medium text-primary">
-                {created.tenant.orderPrefix}
-              </span>
-              .
+              và tài khoản chủ cửa hàng{' '}
+              <span className="font-mono text-sm font-medium text-foreground">
+                {created.owner.email}
+              </span>{' '}
+              đã được giữ chỗ ở trạng thái <strong className="text-foreground">Chờ xét duyệt</strong>.
+              Sau khi quản trị nền tảng duyệt &amp; kích hoạt, bạn có thể đăng nhập để mở bán ngay.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
-                href={`/s/${created.tenant.slug}`}
+                href="/login"
                 className="inline-flex min-h-11 items-center rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95"
               >
-                Mở trang bán hàng
+                Tới trang đăng nhập
               </Link>
               <Link
-                href="/dashboard"
+                href="/"
                 className="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-6 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
               >
-                Vào trang quản trị
+                Quay về trang chủ
               </Link>
             </div>
           </div>
@@ -709,11 +710,11 @@ export function RegisterShopForm() {
                     {submitting ? (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     ) : null}
-                    {submitting ? 'Đang khởi tạo cửa hàng...' : 'Tạo cửa hàng ngay'}
+                    {submitting ? 'Đang gửi yêu cầu...' : 'Gửi yêu cầu mở cửa hàng'}
                   </button>
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    Bao gồm gói Khởi đầu miễn phí: tối đa 50 sản phẩm, thử đồ AR trên trình duyệt và
-                    20 lượt thử đồ AI mỗi tháng.
+                    Hồ sơ sẽ được quản trị nền tảng xét duyệt và kích hoạt gói phù hợp trước khi mở
+                    bán công khai.
                   </p>
                 </div>
               </form>

@@ -25,13 +25,19 @@ export interface AuthSuccessData {
   user: AuthUserData;
 }
 
-export interface RegisterShopSuccessData extends AuthSuccessData {
+export interface RegisterShopSuccessData {
   tenant: {
     id: string;
     slug: string;
     name: string;
     status: string;
     orderPrefix: string;
+  };
+  pendingApproval: boolean;
+  owner: {
+    id: string;
+    email: string;
+    fullName: string;
   };
 }
 

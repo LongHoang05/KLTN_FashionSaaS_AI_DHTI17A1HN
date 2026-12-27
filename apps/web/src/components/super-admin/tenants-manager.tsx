@@ -1,10 +1,22 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, Search, ShieldAlert, SlidersHorizontal, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Loader2,
+  Plus,
+  Search,
+  ShieldAlert,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import {
   FALLBACK_TENANTS,
   SuperAdminApiError,
+  createTenantDirect,
   fetchSuperAdminTenants,
   patchTenantPlan,
   patchTenantStatus,
@@ -12,7 +24,35 @@ import {
 } from './super-admin-api';
 import { SuperAdminShell } from './super-admin-shell';
 
-type StatusFilter = 'ALL' | 'ACTIVE' | 'SUSPENDED';
+type StatusFilter = 'ALL' | 'PROVISIONING' | 'ACTIVE' | 'SUSPENDED';
+
+interface StatusActionTarget {
+  tenant: SuperAdminTenantItem;
+  nextStatus: 'ACTIVE' | 'SUSPENDED';
+  title: string;
+  confirmLabel: string;
+  defaultReason: string;
+}
+
+interface ProvisionedHandoff {
+  shopName: string;
+  slug: string;
+  email: string;
+  password: string;
+  planCode: string;
+}
+
+function slugify(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 63);
+}
 
 export function SuperAdminTenantsManager() {
   const [tenants, setTenants] = useState<SuperAdminTenantItem[]>([]);
@@ -22,13 +62,25 @@ export function SuperAdminTenantsManager() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
 
-  const [statusModalTenant, setStatusModalTenant] = useState<SuperAdminTenantItem | null>(null);
+  const [statusAction, setStatusAction] = useState<StatusActionTarget | null>(null);
   const [statusReason, setStatusReason] = useState('');
 
   const [planModalTenant, setPlanModalTenant] = useState<SuperAdminTenantItem | null>(null);
   const [nextPlanCode, setNextPlanCode] = useState<'FREE' | 'PRO'>('PRO');
   const [planReason, setPlanReason] = useState('');
   const [resetUsage, setResetUsage] = useState(false);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newShopName, setNewShopName] = useState('');
+  const [newSlug, setNewSlug] = useState('');
+  const [newSlugTouched, setNewSlugTouched] = useState(false);
+  const [newFullName, setNewFullName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newPlanCode, setNewPlanCode] = useState<'FREE' | 'PRO'>('PRO');
+  const [handoff, setHandoff] = useState<ProvisionedHandoff | null>(null);
+  const [copiedHandoff, setCopiedHandoff] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -51,6 +103,8 @@ export function SuperAdminTenantsManager() {
     void loadTenants();
   }, []);
 
+  const pendingCount = tenants.filter((t) => t.status === 'PROVISIONING').length;
+
   const filtered = tenants.filter((t) => {
     if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
     const q = search.trim().toLowerCase();
@@ -62,16 +116,42 @@ export function SuperAdminTenantsManager() {
     );
   });
 
+  function openStatusModal(tenant: SuperAdminTenantItem, nextStatus: 'ACTIVE' | 'SUSPENDED') {
+    const isApprove = tenant.status === 'PROVISIONING' && nextStatus === 'ACTIVE';
+    const isReject = tenant.status === 'PROVISIONING' && nextStatus === 'SUSPENDED';
+    const title = isApprove
+      ? `Duyệt & kích hoạt cửa hàng ${tenant.name}`
+      : isReject
+        ? `Từ chối hồ sơ cửa hàng ${tenant.name}`
+        : nextStatus === 'ACTIVE'
+          ? `Mở khóa cửa hàng ${tenant.name}`
+          : `Tạm khóa cửa hàng ${tenant.name}`;
+
+    const confirmLabel = isApprove
+      ? 'Duyệt & Kích hoạt'
+      : isReject
+        ? 'Xác nhận từ chối'
+        : nextStatus === 'ACTIVE'
+          ? 'Mở khóa'
+          : 'Tạm khóa';
+
+    const defaultReason = isApprove
+      ? 'Đã xác minh thông tin chủ cửa hàng và kích hoạt mở bán'
+      : '';
+
+    setStatusAction({ tenant, nextStatus, title, confirmLabel, defaultReason });
+    setStatusReason(defaultReason);
+  }
+
   async function handleConfirmStatus(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!statusModalTenant) return;
+    if (!statusAction) return;
     const cleanReason = statusReason.trim();
     if (cleanReason.length < 5) {
       setFeedback({ kind: 'err', text: 'Vui lòng nhập lý do tối thiểu 5 ký tự.' });
       return;
     }
 
-    const nextStatus = statusModalTenant.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
     setSubmitting(true);
     setFeedback(null);
 
@@ -79,28 +159,34 @@ export function SuperAdminTenantsManager() {
       if (isPreviewMode) {
         setTenants((prev) =>
           prev.map((item) =>
-            item.id === statusModalTenant.id
+            item.id === statusAction.tenant.id
               ? {
                   ...item,
-                  status: nextStatus,
-                  suspendedReason: nextStatus === 'SUSPENDED' ? cleanReason : null,
+                  status: statusAction.nextStatus,
+                  suspendedReason: statusAction.nextStatus === 'SUSPENDED' ? cleanReason : null,
                 }
               : item,
           ),
         );
         setFeedback({
           kind: 'ok',
-          text: `Đã cập nhật trạng thái ${statusModalTenant.name} sang ${nextStatus} (chế độ xem trước).`,
+          text: `Đã cập nhật trạng thái ${statusAction.tenant.name} sang ${statusAction.nextStatus} (chế độ xem trước).`,
         });
       } else {
-        await patchTenantStatus(statusModalTenant.id, { status: nextStatus, reason: cleanReason });
+        await patchTenantStatus(statusAction.tenant.id, {
+          status: statusAction.nextStatus,
+          reason: cleanReason,
+        });
         await loadTenants();
         setFeedback({
           kind: 'ok',
-          text: `Đã cập nhật trạng thái cửa hàng ${statusModalTenant.name} và ghi nhận vào nhật ký kiểm toán.`,
+          text:
+            statusAction.tenant.status === 'PROVISIONING' && statusAction.nextStatus === 'ACTIVE'
+              ? `Đã duyệt và kích hoạt cửa hàng ${statusAction.tenant.name}. Chủ shop đã có thể đăng nhập!`
+              : `Đã cập nhật trạng thái cửa hàng ${statusAction.tenant.name} và ghi nhật ký kiểm toán.`,
         });
       }
-      setStatusModalTenant(null);
+      setStatusAction(null);
       setStatusReason('');
     } catch (err) {
       setFeedback({
@@ -150,7 +236,12 @@ export function SuperAdminTenantsManager() {
                 maxLlmTokens: maxLlm,
                 vtonPct,
                 llmPct,
-                alertLevel: Math.max(vtonPct, llmPct) >= 100 ? 'EXHAUSTED_100' : Math.max(vtonPct, llmPct) >= 80 ? 'WARNING_80' : 'OK',
+                alertLevel:
+                  Math.max(vtonPct, llmPct) >= 100
+                    ? 'EXHAUSTED_100'
+                    : Math.max(vtonPct, llmPct) >= 80
+                      ? 'WARNING_80'
+                      : 'OK',
               },
             };
           }),
@@ -184,10 +275,91 @@ export function SuperAdminTenantsManager() {
     }
   }
 
+  async function handleCreateDirect(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setSubmitting(true);
+    setFeedback(null);
+
+    try {
+      const res = await createTenantDirect({
+        shopName: newShopName.trim(),
+        slug: newSlug.trim().toLowerCase(),
+        fullName: newFullName.trim(),
+        phone: newPhone.trim(),
+        email: newEmail.trim(),
+        password: newPassword,
+        planCode: newPlanCode,
+      });
+
+      setHandoff({
+        shopName: res.tenant.name,
+        slug: res.tenant.slug,
+        email: res.owner.email,
+        password: newPassword,
+        planCode: res.tenant.planCode,
+      });
+      setCopiedHandoff(false);
+      await loadTenants();
+      setFeedback({
+        kind: 'ok',
+        text: `Đã khởi tạo trực tiếp cửa hàng ${res.tenant.name} (ACTIVE · gói ${res.tenant.planCode}).`,
+      });
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text:
+          err instanceof SuperAdminApiError
+            ? err.message
+            : 'Không thể tạo cửa hàng trực tiếp (cần đăng nhập quyền Super Admin).',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function copyHandoffInfo() {
+    if (!handoff) return;
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+    const text = [
+      `Thông tin cửa hàng ${handoff.shopName} (Gói ${handoff.planCode})`,
+      `- Link Storefront: ${origin}/s/${handoff.slug}`,
+      `- Link Đăng nhập quản trị: ${origin}/login (ô cửa hàng nhập: ${handoff.slug})`,
+      `- Email: ${handoff.email}`,
+      `- Mật khẩu: ${handoff.password}`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedHandoff(true);
+    } catch {
+      setCopiedHandoff(false);
+    }
+  }
+
   return (
     <SuperAdminShell
       title="Quản lý cửa hàng (Tenants)"
-      subtitle="Theo dõi trạng thái hoạt động, hạn mức GPU/AI và cấu hình gói FREE/PRO cho từng cửa hàng mà không truy cập đơn hàng riêng tư."
+      subtitle="Xét duyệt hồ sơ mở cửa hàng mới, khởi tạo trực tiếp tài khoản cho khách thuê và kiểm soát hạn mức GPU/AI."
+      action={
+        <button
+          type="button"
+          onClick={() => {
+            setCreateOpen(true);
+            setHandoff(null);
+            setNewShopName('');
+            setNewSlug('');
+            setNewSlugTouched(false);
+            setNewFullName('');
+            setNewPhone('');
+            setNewEmail('');
+            setNewPassword('');
+            setNewPlanCode('PRO');
+          }}
+          className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[6px] bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-92"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Tạo cửa hàng &amp; cấp tài khoản
+        </button>
+      }
     >
       {isPreviewMode ? (
         <div
@@ -196,8 +368,9 @@ export function SuperAdminTenantsManager() {
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            Đang ở chế độ xem trước cục bộ (chưa bật PostgreSQL hoặc chưa đăng nhập tài khoản Super
-            Admin). Bạn vẫn có thể thao tác thử các hộp thoại Khóa/Mở và Đổi gói.
+            Đang ở chế độ xem trước cục bộ (chưa đăng nhập quyền Super Admin hoặc chưa kết nối CSDL).
+            Hãy đăng nhập <span className="font-mono font-medium">superadmin@platform.local</span>{' '}
+            tại <span className="font-mono">/login</span> để duyệt &amp; tạo shop thật trên Supabase.
           </span>
         </div>
       ) : null}
@@ -237,10 +410,18 @@ export function SuperAdminTenantsManager() {
           />
         </div>
 
-        <div className="flex items-center gap-1.5" role="tablist" aria-label="Lọc theo trạng thái">
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="tablist"
+          aria-label="Lọc theo trạng thái"
+        >
           {(
             [
               { key: 'ALL', label: 'Tất cả' },
+              {
+                key: 'PROVISIONING',
+                label: pendingCount > 0 ? `Chờ duyệt (${pendingCount})` : 'Chờ duyệt',
+              },
               { key: 'ACTIVE', label: 'Đang hoạt động' },
               { key: 'SUSPENDED', label: 'Tạm khóa' },
             ] as const
@@ -275,7 +456,7 @@ export function SuperAdminTenantsManager() {
             Không tìm thấy cửa hàng nào phù hợp bộ lọc hiện tại.
           </div>
         ) : (
-          <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[880px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border bg-surface-subtle text-xs font-medium text-muted-foreground">
                 <th className="px-4 py-3">Cửa hàng</th>
@@ -292,10 +473,11 @@ export function SuperAdminTenantsManager() {
                   <td className="px-4 py-4">
                     <p className="font-semibold text-foreground">{tenant.name}</p>
                     <p className="mt-0.5 font-mono text-xs text-muted-foreground">
-                      /s/{tenant.slug} · {tenant.orderPrefix}-
+                      /s/{tenant.slug} · {tenant.orderPrefix}
+                      {tenant.contactEmail ? ` · ${tenant.contactEmail}` : ''}
                     </p>
                     {tenant.suspendedReason ? (
-                      <p className="mt-1 text-xs text-danger">Lý do khóa: {tenant.suspendedReason}</p>
+                      <p className="mt-1 text-xs text-danger">Lý do: {tenant.suspendedReason}</p>
                     ) : null}
                   </td>
                   <td className="px-4 py-4">
@@ -303,16 +485,16 @@ export function SuperAdminTenantsManager() {
                       className={`inline-flex rounded-[4px] px-2 py-0.5 text-xs font-medium ${
                         tenant.status === 'ACTIVE'
                           ? 'bg-success/10 text-success'
-                          : tenant.status === 'SUSPENDED'
-                            ? 'bg-danger/10 text-danger'
-                            : 'bg-warning/10 text-warning'
+                          : tenant.status === 'PROVISIONING'
+                            ? 'bg-warning/15 text-warning'
+                            : 'bg-danger/10 text-danger'
                       }`}
                     >
                       {tenant.status === 'ACTIVE'
                         ? 'Hoạt động'
-                        : tenant.status === 'SUSPENDED'
-                          ? 'Tạm khóa'
-                          : tenant.status}
+                        : tenant.status === 'PROVISIONING'
+                          ? 'Chờ duyệt'
+                          : 'Tạm khóa'}
                     </span>
                   </td>
                   <td className="px-4 py-4">
@@ -351,34 +533,58 @@ export function SuperAdminTenantsManager() {
                     </p>
                   </td>
                   <td className="px-4 py-4 text-right">
-                    <div className="inline-flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPlanModalTenant(tenant);
-                          setNextPlanCode(tenant.planCode === 'PRO' ? 'FREE' : 'PRO');
-                          setPlanReason('');
-                          setResetUsage(false);
-                        }}
-                        className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[6px] border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle"
-                      >
-                        <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                        Đổi gói
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStatusModalTenant(tenant);
-                          setStatusReason('');
-                        }}
-                        className={`inline-flex min-h-10 cursor-pointer items-center rounded-[6px] border px-3 text-xs font-medium transition-colors ${
-                          tenant.status === 'SUSPENDED'
-                            ? 'border-success/40 text-success hover:bg-success/10'
-                            : 'border-danger/40 text-danger hover:bg-danger/10'
-                        }`}
-                      >
-                        {tenant.status === 'SUSPENDED' ? 'Mở khóa' : 'Tạm khóa'}
-                      </button>
+                    <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                      {tenant.status === 'PROVISIONING' ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openStatusModal(tenant, 'ACTIVE')}
+                            className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[6px] bg-accent px-3 text-xs font-medium text-accent-foreground transition-opacity hover:opacity-92"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            Duyệt &amp; Kích hoạt
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openStatusModal(tenant, 'SUSPENDED')}
+                            className="inline-flex min-h-10 cursor-pointer items-center rounded-[6px] border border-danger/40 px-3 text-xs font-medium text-danger hover:bg-danger/10"
+                          >
+                            Từ chối
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPlanModalTenant(tenant);
+                              setNextPlanCode(tenant.planCode === 'PRO' ? 'FREE' : 'PRO');
+                              setPlanReason('');
+                              setResetUsage(false);
+                            }}
+                            className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[6px] border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-subtle"
+                          >
+                            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                            Đổi gói
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openStatusModal(
+                                tenant,
+                                tenant.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED',
+                              )
+                            }
+                            className={`inline-flex min-h-10 cursor-pointer items-center rounded-[6px] border px-3 text-xs font-medium transition-colors ${
+                              tenant.status === 'SUSPENDED'
+                                ? 'border-success/40 text-success hover:bg-success/10'
+                                : 'border-danger/40 text-danger hover:bg-danger/10'
+                            }`}
+                          >
+                            {tenant.status === 'SUSPENDED' ? 'Mở khóa' : 'Tạm khóa'}
+                          </button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -388,8 +594,8 @@ export function SuperAdminTenantsManager() {
         )}
       </div>
 
-      {/* Modal: Suspend / Reactivate Tenant (UC-08 mandatory reason) */}
-      {statusModalTenant ? (
+      {/* Modal: Approve / Reject / Suspend / Reactivate Tenant */}
+      {statusAction ? (
         <div
           role="dialog"
           aria-modal="true"
@@ -402,13 +608,11 @@ export function SuperAdminTenantsManager() {
           >
             <div className="flex items-center justify-between">
               <h2 id="status-modal-title" className="text-base font-semibold text-foreground">
-                {statusModalTenant.status === 'SUSPENDED'
-                  ? `Mở khóa cửa hàng ${statusModalTenant.name}`
-                  : `Tạm khóa cửa hàng ${statusModalTenant.name}`}
+                {statusAction.title}
               </h2>
               <button
                 type="button"
-                onClick={() => setStatusModalTenant(null)}
+                onClick={() => setStatusAction(null)}
                 aria-label="Đóng hộp thoại"
                 className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[4px] text-muted-foreground hover:bg-surface-subtle"
               >
@@ -416,8 +620,8 @@ export function SuperAdminTenantsManager() {
               </button>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-              Mọi thay đổi trạng thái cửa hàng bắt buộc ghi rõ lý do và được lưu vĩnh viễn trong
-              nhật ký kiểm toán hệ thống.
+              Thao tác này bắt buộc ghi rõ lý do và được lưu vĩnh viễn trong nhật ký kiểm toán hệ
+              thống.
             </p>
             <div className="mt-4">
               <label htmlFor="statusReason" className="block text-sm font-medium text-foreground">
@@ -430,14 +634,14 @@ export function SuperAdminTenantsManager() {
                 rows={3}
                 value={statusReason}
                 onChange={(e) => setStatusReason(e.target.value)}
-                placeholder="Ví dụ: Tạm ngưng để xác minh thông tin thanh toán của cửa hàng..."
+                placeholder="Nhập lý do duyệt, từ chối hoặc tạm khóa cửa hàng..."
                 className="mt-1.5 w-full rounded-[6px] border border-border bg-surface p-3 text-sm text-foreground focus:border-primary focus:outline-none"
               />
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setStatusModalTenant(null)}
+                onClick={() => setStatusAction(null)}
                 className="min-h-11 cursor-pointer rounded-[6px] border border-border bg-surface px-4 text-sm font-medium text-foreground hover:bg-surface-subtle"
               >
                 Hủy
@@ -446,10 +650,10 @@ export function SuperAdminTenantsManager() {
                 type="submit"
                 disabled={submitting}
                 className={`min-h-11 cursor-pointer rounded-[6px] px-5 text-sm font-medium text-white disabled:opacity-60 ${
-                  statusModalTenant.status === 'SUSPENDED' ? 'bg-success' : 'bg-danger'
+                  statusAction.nextStatus === 'ACTIVE' ? 'bg-accent' : 'bg-danger'
                 }`}
               >
-                {submitting ? 'Đang xử lý...' : 'Xác nhận'}
+                {submitting ? 'Đang xử lý...' : statusAction.confirmLabel}
               </button>
             </div>
           </form>
@@ -550,6 +754,201 @@ export function SuperAdminTenantsManager() {
               </button>
             </div>
           </form>
+        </div>
+      ) : null}
+
+      {/* Modal: Super Admin Direct Shop Creation + Shareable Handoff */}
+      {createOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-tenant-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4"
+        >
+          <div className="w-full max-w-lg rounded-[8px] border border-border bg-surface p-6 shadow-md">
+            <div className="flex items-center justify-between">
+              <h2 id="create-tenant-title" className="text-base font-semibold text-foreground">
+                {handoff ? 'Đã cấp cửa hàng & tài khoản thành công' : 'Tạo cửa hàng & cấp tài khoản chủ shop'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                aria-label="Đóng hộp thoại"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[4px] text-muted-foreground hover:bg-surface-subtle"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {handoff ? (
+              <div className="mt-4 space-y-4">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Cửa hàng đã được kích hoạt ở trạng thái <strong className="text-success">ACTIVE</strong>. Sao chép thông tin bên dưới để gửi cho khách thuê:
+                </p>
+                <div className="space-y-2 rounded-[6px] border border-border bg-surface-subtle p-4 font-mono text-xs text-foreground">
+                  <p>Cửa hàng: {handoff.shopName} (Gói {handoff.planCode})</p>
+                  <p>Storefront: /s/{handoff.slug}</p>
+                  <p>Đăng nhập: /login (slug: {handoff.slug})</p>
+                  <p>Email: {handoff.email}</p>
+                  <p>Mật khẩu: {handoff.password}</p>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void copyHandoffInfo()}
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[6px] bg-primary px-4 text-sm font-medium text-primary-foreground"
+                  >
+                    {copiedHandoff ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    {copiedHandoff ? 'Đã sao chép' : 'Sao chép thông tin bàn giao'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreateOpen(false)}
+                    className="min-h-11 cursor-pointer rounded-[6px] border border-border bg-surface px-4 text-sm font-medium text-foreground"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleCreateDirect} className="mt-4 space-y-3.5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="saShopName" className="block text-xs font-medium text-foreground">
+                      Tên cửa hàng
+                    </label>
+                    <input
+                      id="saShopName"
+                      required
+                      minLength={2}
+                      value={newShopName}
+                      onChange={(e) => {
+                        setNewShopName(e.target.value);
+                        if (!newSlugTouched) setNewSlug(slugify(e.target.value));
+                      }}
+                      placeholder="Linen Atelier"
+                      className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="saSlug" className="block text-xs font-medium text-foreground">
+                      Đường dẫn (slug)
+                    </label>
+                    <input
+                      id="saSlug"
+                      required
+                      minLength={3}
+                      value={newSlug}
+                      onChange={(e) => {
+                        setNewSlugTouched(true);
+                        setNewSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
+                      }}
+                      placeholder="linen-atelier"
+                      className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-3 font-mono text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="saOwner" className="block text-xs font-medium text-foreground">
+                      Họ tên chủ shop
+                    </label>
+                    <input
+                      id="saOwner"
+                      required
+                      minLength={2}
+                      value={newFullName}
+                      onChange={(e) => setNewFullName(e.target.value)}
+                      placeholder="Nguyễn Văn A"
+                      className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="saPhone" className="block text-xs font-medium text-foreground">
+                      Số điện thoại
+                    </label>
+                    <input
+                      id="saPhone"
+                      required
+                      value={newPhone}
+                      onChange={(e) => setNewPhone(e.target.value)}
+                      placeholder="0912345678"
+                      className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-3 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="saEmail" className="block text-xs font-medium text-foreground">
+                      Email đăng nhập
+                    </label>
+                    <input
+                      id="saEmail"
+                      type="email"
+                      required
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      placeholder="owner@linen-atelier.vn"
+                      className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="saPass" className="block text-xs font-medium text-foreground">
+                      Mật khẩu cấp tạm (&gt;= 8 ký tự)
+                    </label>
+                    <input
+                      id="saPass"
+                      type="text"
+                      required
+                      minLength={8}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="ShopPass2026"
+                      className="mt-1 min-h-10 w-full rounded-[6px] border border-border bg-surface px-3 font-mono text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1" role="radiogroup" aria-label="Chọn gói kích hoạt">
+                  {(['PRO', 'FREE'] as const).map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      role="radio"
+                      aria-checked={newPlanCode === code}
+                      onClick={() => setNewPlanCode(code)}
+                      className={`min-h-10 cursor-pointer rounded-[6px] border px-3 text-xs font-semibold ${
+                        newPlanCode === code
+                          ? 'border-primary bg-surface-subtle text-primary ring-1 ring-primary'
+                          : 'border-border bg-surface text-muted-foreground'
+                      }`}
+                    >
+                      Kích hoạt gói {code}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setCreateOpen(false)}
+                    className="min-h-11 cursor-pointer rounded-[6px] border border-border bg-surface px-4 text-sm font-medium text-foreground"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="min-h-11 cursor-pointer rounded-[6px] bg-primary px-5 text-sm font-medium text-primary-foreground disabled:opacity-60"
+                  >
+                    {submitting ? 'Đang khởi tạo...' : 'Tạo & Kích hoạt ngay'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       ) : null}
     </SuperAdminShell>

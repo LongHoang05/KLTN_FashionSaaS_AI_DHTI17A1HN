@@ -1,8 +1,16 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { JwtUserPayload } from '../auth/auth.types.js';
+import { hashPassword } from '../auth/password.util.js';
 import { PrismaTenantService } from '../common/prisma-tenant.service.js';
+import {
+  RESERVED_TENANT_SLUGS,
+  SLUG_REGEX,
+  buildSlugSuggestions,
+  deriveOrderPrefix,
+} from '../tenants/tenant-presets.js';
 import type {
+  CreateTenantByAdminDto,
   QueryAiUsageLogsDto,
   QueryTenantsDto,
   UpdateTenantPlanDto,
@@ -341,12 +349,19 @@ export class PlatformService {
         },
       });
 
+      const action =
+        existing.status === 'PROVISIONING' && dto.status === 'ACTIVE'
+          ? 'TENANT_APPROVED'
+          : dto.status === 'SUSPENDED'
+            ? 'TENANT_SUSPENDED'
+            : 'TENANT_REACTIVATED';
+
       await tx.auditLog.create({
         data: {
           tenantId,
           actorId: actor.sub,
           actorRole: actor.role,
-          action: dto.status === 'SUSPENDED' ? 'TENANT_SUSPENDED' : 'TENANT_REACTIVATED',
+          action,
           entityType: 'tenants',
           entityId: tenantId,
           oldValue: { status: existing.status, suspendedReason: existing.suspendedReason },
@@ -363,6 +378,152 @@ export class PlatformService {
       slug: updated.slug,
       status: updated.status,
       suspendedReason: updated.suspendedReason,
+    };
+  }
+
+  async createTenantDirect(
+    dto: CreateTenantByAdminDto,
+    actor: JwtUserPayload,
+  ): Promise<{
+    tenant: { id: string; slug: string; name: string; status: string; orderPrefix: string; planCode: string };
+    owner: { email: string; fullName: string };
+  }> {
+    const slug = dto.slug.trim().toLowerCase();
+    if (!SLUG_REGEX.test(slug) || RESERVED_TENANT_SLUGS.has(slug)) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: `Slug "${slug}" không hợp lệ hoặc thuộc từ khóa hệ thống bị cấm`,
+      });
+    }
+
+    const existingSlug = await this.prismaTenant.client.tenant.findUnique({ where: { slug } });
+    if (existingSlug) {
+      throw new ConflictException({
+        code: 'SLUG_CONFLICT',
+        message: `Slug "${slug}" đã được sử dụng`,
+        details: { suggestions: buildSlugSuggestions(slug) },
+      });
+    }
+
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const existingEmail = await this.prismaTenant.client.user.findUnique({
+      where: { email: normalizedEmail },
+    });
+    if (existingEmail) {
+      throw new ConflictException({
+        code: 'VALIDATION_ERROR',
+        message: 'Email chủ cửa hàng đã tồn tại trong hệ thống',
+      });
+    }
+
+    let orderPrefix = deriveOrderPrefix(slug, 0);
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const candidate = deriveOrderPrefix(slug, attempt);
+      const exists = await this.prismaTenant.client.tenant.findUnique({
+        where: { orderPrefix: candidate },
+      });
+      if (!exists) {
+        orderPrefix = candidate;
+        break;
+      }
+    }
+
+    const passwordHash = await hashPassword(dto.password);
+
+    const created = await this.prismaTenant.client.$transaction(async (tx) => {
+      const tenant = await tx.tenant.create({
+        data: {
+          slug,
+          name: dto.shopName.trim(),
+          status: 'ACTIVE',
+          orderPrefix,
+          themeConfig: {
+            color_primary: '#18181B',
+            color_accent: '#0F766E',
+            color_surface: '#FFFFFF',
+            font_family: 'Be Vietnam Pro',
+          },
+          contactEmail: normalizedEmail,
+          contactPhone: dto.phone.trim(),
+        },
+      });
+
+      await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenant.id}, true)`;
+      await tx.$executeRaw`SELECT set_config('app.is_super_admin', 'true', true)`;
+
+      const owner = await tx.user.create({
+        data: {
+          email: normalizedEmail,
+          passwordHash,
+          fullName: dto.fullName.trim(),
+          phone: dto.phone.trim(),
+          isSuperAdmin: false,
+          isActive: true,
+        },
+      });
+
+      await tx.tenantMember.create({
+        data: {
+          tenantId: tenant.id,
+          userId: owner.id,
+          role: 'TENANT_ADMIN',
+          permissions: {},
+        },
+      });
+
+      let plan = await tx.plan.findUnique({ where: { code: dto.planCode } });
+      if (!plan) {
+        plan = await tx.plan.create({ data: DEFAULT_PLANS[dto.planCode] });
+      }
+
+      const now = new Date();
+      const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+      await tx.subscription.create({
+        data: {
+          tenantId: tenant.id,
+          planId: plan.id,
+          status: dto.planCode === 'PRO' ? 'SUB_ACTIVE' : 'FREE',
+          periodStart: now,
+          periodEnd,
+        },
+      });
+
+      await tx.category.createMany({
+        data: [
+          { tenantId: tenant.id, slug: 'ao', name: 'Áo', sortOrder: 1 },
+          { tenantId: tenant.id, slug: 'quan-vay', name: 'Quần & Váy', sortOrder: 2 },
+        ],
+      });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId: tenant.id,
+          actorId: actor.sub,
+          actorRole: actor.role,
+          action: 'TENANT_PROVISIONED_BY_SUPER_ADMIN',
+          entityType: 'tenants',
+          entityId: tenant.id,
+          newValue: { slug: tenant.slug, planCode: dto.planCode, status: 'ACTIVE' },
+          reason: `Super Admin khởi tạo trực tiếp cửa hàng gói ${dto.planCode}`,
+        },
+      });
+
+      return { tenant, owner };
+    });
+
+    return {
+      tenant: {
+        id: created.tenant.id,
+        slug: created.tenant.slug,
+        name: created.tenant.name,
+        status: created.tenant.status,
+        orderPrefix: created.tenant.orderPrefix,
+        planCode: dto.planCode,
+      },
+      owner: {
+        email: created.owner.email,
+        fullName: created.owner.fullName,
+      },
     };
   }
 

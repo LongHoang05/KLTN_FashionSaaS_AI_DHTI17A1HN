@@ -151,8 +151,9 @@ describe('TenantsService (FR-TENANT-001..005)', () => {
     expect(tidArg).toBe(createdTenant.id);
     expect(categoryCreateMany).toHaveBeenCalledTimes(1);
     expect(auditCreate).toHaveBeenCalledTimes(1);
-    expect(result.tenant.status).toBe('ACTIVE');
-    expect(result.session.user.role).toBe('TENANT_ADMIN');
+    expect(result.tenant.status).toBe('PROVISIONING');
+    expect(result.pendingApproval).toBe(true);
+    expect(result.owner.email).toBe('owner@minimal.local');
   });
 
   it('blocks SUSPENDED tenant on getCurrentConfig with 403 TENANT_SUSPENDED', async () => {

@@ -184,6 +184,24 @@ export function fetchSuperAdminTenants(params?: {
   );
 }
 
+export function createTenantDirect(payload: {
+  shopName: string;
+  slug: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  password: string;
+  planCode: 'FREE' | 'PRO';
+}): Promise<{
+  tenant: { id: string; slug: string; name: string; status: string; orderPrefix: string; planCode: string };
+  owner: { email: string; fullName: string };
+}> {
+  return requestSuperAdmin('/api/v1/super-admin/tenants', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export function patchTenantStatus(
   tenantId: string,
   payload: { status: 'ACTIVE' | 'SUSPENDED'; reason: string },

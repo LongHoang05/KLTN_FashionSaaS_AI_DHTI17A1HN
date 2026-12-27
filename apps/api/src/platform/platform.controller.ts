@@ -2,9 +2,12 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Query,
   Req,
   UseGuards,
@@ -17,6 +20,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import type { RequestWithCorrelationId } from '../common/correlation-id.middleware.js';
 import {
+  CreateTenantByAdminDto,
   QueryAiUsageLogsDto,
   QueryTenantsDto,
   UpdateTenantPlanDto,
@@ -48,6 +52,18 @@ export class PlatformController {
     @Req() req: RequestWithCorrelationId,
   ): Promise<ApiSuccessEnvelope<Awaited<ReturnType<PlatformService['listTenants']>>>> {
     const data = await this.platformService.listTenants(query);
+    return { success: true, data, correlationId: req.correlationId ?? '' };
+  }
+
+  @Post('tenants')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Super Admin tạo trực tiếp cửa hàng ACTIVE & cấp tài khoản chủ shop' })
+  async createTenantDirect(
+    @Body() dto: CreateTenantByAdminDto,
+    @CurrentUser() user: JwtUserPayload,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<Awaited<ReturnType<PlatformService['createTenantDirect']>>>> {
+    const data = await this.platformService.createTenantDirect(dto, user);
     return { success: true, data, correlationId: req.correlationId ?? '' };
   }
 

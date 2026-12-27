@@ -91,6 +91,14 @@ export function SuperAdminOverviewDashboard() {
           </p>
           <p className="mt-1.5 text-xs text-muted-foreground">
             {overview.tenants.proCount} gói PRO, {overview.tenants.freeCount} gói FREE
+            {overview.tenants.provisioning > 0 ? (
+              <Link
+                href="/super-admin/tenants"
+                className="ml-1.5 font-semibold text-warning underline-offset-2 hover:underline"
+              >
+                · {overview.tenants.provisioning} chờ duyệt
+              </Link>
+            ) : null}
             {overview.tenants.suspended > 0 ? `, ${overview.tenants.suspended} tạm khóa` : ''}
           </p>
         </div>
