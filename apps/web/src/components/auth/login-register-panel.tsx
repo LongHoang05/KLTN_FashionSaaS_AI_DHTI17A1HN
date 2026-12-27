@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, Loader2, ShieldCheck, ShoppingBag, Store } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, ShoppingBag, Store } from 'lucide-react';
 import {
   ApiClientError,
   loginAccount,
@@ -11,6 +11,18 @@ import {
 } from './auth-api';
 
 type AuthTab = 'login' | 'register';
+
+const QUICK_SHOPS = [
+  { slug: 'urban-basic', label: 'Urban Basic' },
+  { slug: 'street-vibe', label: 'Street Vibe' },
+] as const;
+
+const ROLE_LABELS: Record<AuthSuccessData['user']['role'], string> = {
+  SUPER_ADMIN: 'Quản trị nền tảng',
+  TENANT_ADMIN: 'Chủ cửa hàng',
+  STAFF: 'Nhân viên cửa hàng',
+  CUSTOMER: 'Khách hàng',
+};
 
 export function LoginRegisterPanel() {
   const [tab, setTab] = useState<AuthTab>('login');
@@ -44,8 +56,16 @@ export function LoginRegisterPanel() {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorBanner(null);
-    setSubmitting(true);
 
+    if (tab === 'register' && password.length < 8) {
+      setErrorBanner({
+        code: 'VALIDATION_ERROR',
+        message: 'Mật khẩu cần tối thiểu 8 ký tự, gồm cả chữ cái và chữ số.',
+      });
+      return;
+    }
+
+    setSubmitting(true);
     try {
       const data =
         tab === 'login'
@@ -63,7 +83,8 @@ export function LoginRegisterPanel() {
       } else {
         setErrorBanner({
           code: 'NETWORK_ERROR',
-          message: 'Không kết nối được API NestJS hoặc PostgreSQL chưa khởi chạy.',
+          message:
+            'Không kết nối được tới máy chủ. Hãy kiểm tra dịch vụ API (cổng 4000) và cơ sở dữ liệu PostgreSQL đã bật chưa.',
         });
       }
     } finally {
@@ -72,13 +93,20 @@ export function LoginRegisterPanel() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-subtle text-foreground">
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2 font-semibold text-primary">
-            <Store className="h-5 w-5 text-accent" aria-hidden="true" />
-            <span>Fashion SaaS AI</span>
+    <div className="min-h-screen bg-surface text-foreground">
+      {/* Slim editorial top bar */}
+      <header className="sticky top-0 z-20 border-b border-border bg-surface/95 backdrop-blur-xs">
+        <div className="mx-auto flex h-15 max-w-7xl items-center justify-between px-4 sm:px-8">
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-primary"
+          >
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <Store className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span>Fashion SaaS</span>
           </Link>
+
           <Link
             href="/register-shop"
             className="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
@@ -88,50 +116,57 @@ export function LoginRegisterPanel() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-        <div className="grid grid-cols-1 overflow-hidden rounded-xl border border-border bg-surface lg:grid-cols-12">
-          {/* Brand Column (Left) */}
-          <section className="flex flex-col justify-between bg-primary p-8 text-primary-foreground lg:col-span-5">
-            <div className="space-y-4">
-              <span className="inline-flex rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">
-                SCR-02 · JWT 15p &amp; Refresh HttpOnly 7 ngày
-              </span>
-              <h1 className="text-2xl font-semibold tracking-tight">
-                Đăng nhập &amp; trải nghiệm thử đồ AI cá nhân hóa
-              </h1>
-              <p className="text-sm leading-relaxed opacity-85">
-                Giữ nguyên giỏ hàng phiên Guest khi đăng nhập, mở khóa đặt hàng VietQR động, theo
-                dõi đơn cá nhân và FASHN VTON v1.5 tự host.
-              </p>
-            </div>
+      <div className="mx-auto grid min-h-[calc(100vh-61px)] max-w-7xl grid-cols-1 lg:grid-cols-12">
+        {/* Left editorial brand column */}
+        <section className="flex flex-col justify-between bg-primary px-6 py-10 text-primary-foreground sm:px-10 lg:col-span-5 lg:py-16">
+          <div className="max-w-md space-y-5">
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl sm:leading-[1.18]">
+              Mua sắm vừa vặn hơn, quản lý cửa hàng gọn gàng hơn
+            </h1>
+            <p className="text-sm leading-relaxed text-primary-foreground/80">
+              Đăng nhập để giữ nguyên giỏ hàng, thanh toán chuyển khoản VietQR tự động xác nhận,
+              theo dõi đơn hàng và thử đồ trực tiếp bằng AI.
+            </p>
+          </div>
 
-            <div className="mt-8 space-y-3 rounded-lg bg-white/10 p-4 text-xs">
-              <div className="flex items-center gap-2 font-semibold">
-                <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Bảo vệ đa lớp (UC-01..04)</span>
-              </div>
-              <ul className="space-y-1 opacity-90">
-                <li>• Chống brute-force: sai &gt;= 5 lần/15p trả HTTP 429.</li>
-                <li>• Tenant SUSPENDED tự động chặn với HTTP 403.</li>
-                <li>• Cô lập cứng theo cửa hàng (PostgreSQL FORCE RLS).</li>
-              </ul>
-            </div>
-          </section>
-
-          {/* Auth Form Column (Right) */}
-          <section className="p-6 sm:p-8 lg:col-span-7">
-            {session ? (
-              <div className="space-y-4">
-                <span className="inline-flex rounded-full bg-success/10 px-3 py-1 text-xs font-semibold text-success">
-                  Đăng nhập thành công · Vai trò: {session.user.role}
-                </span>
-                <h2 className="text-xl font-semibold text-foreground">
-                  Xin chào, {session.user.fullName}
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  Phiên Access JWT ({session.expiresIn}s) và Refresh Token cookie HttpOnly đã sẵn
-                  sàng cho tài khoản <code className="font-mono text-foreground">{session.user.email}</code>.
+          <div className="mt-12 space-y-4 border-t border-primary-foreground/15 pt-6 text-sm text-primary-foreground/85">
+            <p className="font-medium text-primary-foreground">
+              Hai cửa hàng trải nghiệm sẵn trên hệ thống
+            </p>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="rounded-lg border border-primary-foreground/15 bg-primary-foreground/5 p-3.5">
+                <p className="font-semibold text-primary-foreground">Urban Basic</p>
+                <p className="mt-1 text-primary-foreground/75">
+                  Thời trang công sở tối giản, chất liệu thoáng nhẹ
                 </p>
+              </div>
+              <div className="rounded-lg border border-primary-foreground/15 bg-primary-foreground/5 p-3.5">
+                <p className="font-semibold text-primary-foreground">Street Vibe</p>
+                <p className="mt-1 text-primary-foreground/75">
+                  Đồ đường phố dáng rộng, phom cá tính
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Right clean unboxed auth form */}
+        <main className="flex items-center justify-center px-4 py-10 sm:px-8 lg:col-span-7 lg:py-16">
+          <div className="w-full max-w-md">
+            {session ? (
+              <div className="space-y-5 border-t-2 border-success pt-6">
+                <div className="inline-flex items-center gap-2 text-sm font-semibold text-success">
+                  <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                  <span>Đăng nhập thành công</span>
+                </div>
+                <div>
+                  <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+                    Xin chào, {session.user.fullName}
+                  </h2>
+                  <p className="mt-1.5 text-sm text-muted-foreground">
+                    Tài khoản {session.user.email} ({ROLE_LABELS[session.user.role]}) đã sẵn sàng.
+                  </p>
+                </div>
                 <div className="flex flex-wrap gap-3 pt-2">
                   <Link
                     href={
@@ -141,26 +176,37 @@ export function LoginRegisterPanel() {
                           ? '/dashboard'
                           : `/s/${tenantSlug || 'urban-basic'}`
                     }
-                    className="inline-flex min-h-11 items-center rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground"
+                    className="inline-flex min-h-11 items-center rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95"
                   >
-                    Tiếp tục vào hệ thống
+                    Tiếp tục
                   </Link>
                   <button
                     type="button"
                     onClick={() => setSession(null)}
-                    className="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-4 text-sm font-medium text-foreground"
+                    className="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
                   >
-                    Đổi tài khoản khác
+                    Dùng tài khoản khác
                   </button>
                 </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-5">
-                {/* Tab Switcher (Callout #5) */}
+                <div>
+                  <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+                    {tab === 'login' ? 'Đăng nhập tài khoản' : 'Tạo tài khoản mua sắm'}
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {tab === 'login'
+                      ? 'Dành cho khách hàng, nhân viên và chủ cửa hàng.'
+                      : 'Tạo tài khoản mới để lưu đơn hàng và thử đồ AI.'}
+                  </p>
+                </div>
+
+                {/* Clean underlined tab switcher */}
                 <div
                   role="tablist"
-                  aria-label="Chế độ xác thực"
-                  className="grid grid-cols-2 gap-1.5 rounded-lg bg-surface-subtle p-1"
+                  aria-label="Chọn đăng nhập hoặc đăng ký"
+                  className="grid grid-cols-2 border-b border-border"
                 >
                   <button
                     type="button"
@@ -170,10 +216,10 @@ export function LoginRegisterPanel() {
                       setTab('login');
                       setErrorBanner(null);
                     }}
-                    className={`min-h-11 rounded-md text-sm font-semibold transition ${
+                    className={`min-h-11 cursor-pointer border-b-2 text-sm font-semibold transition ${
                       tab === 'login'
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
+                        ? 'border-primary text-primary'
+                        : 'border-transparent text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     Đăng nhập
@@ -186,45 +232,30 @@ export function LoginRegisterPanel() {
                       setTab('register');
                       setErrorBanner(null);
                     }}
-                    className={`min-h-11 rounded-md text-sm font-semibold transition ${
+                    className={`min-h-11 cursor-pointer border-b-2 text-sm font-semibold transition ${
                       tab === 'register'
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
+                        ? 'border-primary text-primary'
+                        : 'border-transparent text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     Đăng ký khách hàng
                   </button>
                 </div>
 
-                {/* Guest Cart Auto-Merge Notice (Callout #6) */}
-                <div className="flex items-start gap-2.5 rounded-lg border border-accent/30 bg-accent/5 px-3.5 py-2.5 text-xs text-accent">
-                  <ShoppingBag className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>
-                    {guestCartCount > 0
-                      ? `Đang có ${guestCartCount} sản phẩm trong giỏ phiên Guest — sẽ tự động gộp vào tài khoản ngay sau khi đăng nhập.`
-                      : 'Tự động gộp giỏ hàng phiên (localStorage) vào CSDL khi chuyển từ Guest sang Customer.'}
-                  </span>
-                </div>
-
-                {errorBanner && (
-                  <div
-                    role="alert"
-                    className="rounded-lg border border-danger/30 bg-danger/5 p-3.5 text-sm text-danger"
-                  >
-                    <p className="font-semibold">
-                      {errorBanner.code === 'TENANT_SUSPENDED'
-                        ? 'Cửa hàng đang tạm ngưng hoạt động'
-                        : errorBanner.code === 'RATE_LIMITED'
-                          ? 'Tài khoản tạm khóa bảo vệ (HTTP 429)'
-                          : 'Không thể xác thực'}
-                    </p>
-                    <p className="mt-0.5 text-xs">{errorBanner.message}</p>
+                {guestCartCount > 0 ? (
+                  <div className="flex items-start gap-2.5 rounded-lg border border-accent/30 bg-accent/10 px-3.5 py-3 text-xs text-accent">
+                    <ShoppingBag className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      Bạn đang có {guestCartCount} sản phẩm trong giỏ. Giỏ hàng sẽ được giữ nguyên
+                      ngay sau khi đăng nhập.
+                    </span>
                   </div>
-                )}
+                ) : null}
 
+                {/* Store selector */}
                 <div>
                   <label htmlFor="tenantSlug" className="block text-sm font-medium text-foreground">
-                    Cửa hàng ngữ cảnh (X-Tenant-Slug)
+                    Cửa hàng muốn truy cập
                   </label>
                   <div className="mt-1.5 flex gap-2">
                     <input
@@ -232,78 +263,90 @@ export function LoginRegisterPanel() {
                       type="text"
                       value={tenantSlug}
                       onChange={(e) => setTenantSlug(e.target.value.toLowerCase())}
-                      placeholder="urban-basic (để trống nếu Super Admin)"
-                      className="min-h-11 flex-1 rounded-md border border-border bg-surface px-3.5 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
+                      placeholder="urban-basic"
+                      className="min-h-11 flex-1 rounded-md border border-border bg-surface px-3.5 font-mono text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setTenantSlug('urban-basic')}
-                      className="min-h-11 rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-surface-subtle"
-                    >
-                      Shop A
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTenantSlug('street-vibe')}
-                      className="min-h-11 rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-surface-subtle"
-                    >
-                      Shop B
-                    </button>
+                    {QUICK_SHOPS.map((shop) => (
+                      <button
+                        key={shop.slug}
+                        type="button"
+                        onClick={() => setTenantSlug(shop.slug)}
+                        className={`min-h-11 cursor-pointer rounded-md border px-3 text-xs font-medium transition ${
+                          tenantSlug === shop.slug
+                            ? 'border-primary bg-surface-subtle text-primary'
+                            : 'border-border bg-surface text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {shop.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                {tab === 'register' && (
+                {tab === 'register' ? (
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="custName" className="block text-sm font-medium text-foreground">
-                        Họ tên *
+                      <label
+                        htmlFor="custName"
+                        className="block text-sm font-medium text-foreground"
+                      >
+                        Họ và tên
                       </label>
                       <input
                         id="custName"
                         type="text"
                         required
                         minLength={2}
+                        autoComplete="name"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder="Trần Khách Hàng"
-                        className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
+                        placeholder="Trần Thanh Hà"
+                        className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label htmlFor="custPhone" className="block text-sm font-medium text-foreground">
-                        Số điện thoại *
+                      <label
+                        htmlFor="custPhone"
+                        className="block text-sm font-medium text-foreground"
+                      >
+                        Số điện thoại
                       </label>
                       <input
                         id="custPhone"
                         type="tel"
                         required
+                        autoComplete="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="0912345678"
-                        className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
+                        className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                       />
                     </div>
                   </div>
-                )}
+                ) : null}
 
                 <div>
                   <label htmlFor="authEmail" className="block text-sm font-medium text-foreground">
-                    Email tài khoản *
+                    Email
                   </label>
                   <input
                     id="authEmail"
                     type="email"
                     required
+                    autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="customer.a@urban-basic.local"
-                    className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
+                    placeholder="ban@example.com"
+                    className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="authPassword" className="block text-sm font-medium text-foreground">
-                    Mật khẩu *
+                  <label
+                    htmlFor="authPassword"
+                    className="block text-sm font-medium text-foreground"
+                  >
+                    Mật khẩu
                   </label>
                   <div className="relative mt-1.5">
                     <input
@@ -311,10 +354,11 @@ export function LoginRegisterPanel() {
                       type={showPassword ? 'text' : 'password'}
                       required
                       minLength={tab === 'register' ? 8 : 1}
+                      autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="min-h-11 w-full rounded-md border border-border bg-surface pl-3.5 pr-11 text-sm text-foreground focus:border-primary focus:outline-none"
+                      placeholder="Nhập mật khẩu"
+                      className="min-h-11 w-full rounded-md border border-border bg-surface pl-3.5 pr-11 text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
                     />
                     <button
                       type="button"
@@ -322,12 +366,16 @@ export function LoginRegisterPanel() {
                       aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                       className="absolute right-0 top-0 inline-flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground"
                     >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
                     </button>
                   </div>
                 </div>
 
-                {tab === 'login' && (
+                {tab === 'login' ? (
                   <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-muted-foreground">
                     <input
                       type="checkbox"
@@ -335,35 +383,60 @@ export function LoginRegisterPanel() {
                       onChange={(e) => setRememberSession(e.target.checked)}
                       className="h-4 w-4 rounded border-border accent-primary"
                     />
-                    <span>Ghi nhớ phiên làm việc (Refresh Token HttpOnly 7 ngày)</span>
+                    <span>Duy trì đăng nhập trong 7 ngày</span>
                   </label>
-                )}
+                ) : null}
+
+                {errorBanner ? (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-danger/40 bg-danger/10 p-3.5 text-sm text-danger"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <div>
+                        <p className="font-semibold">
+                          {errorBanner.code === 'TENANT_SUSPENDED'
+                            ? 'Cửa hàng đang tạm ngưng hoạt động'
+                            : errorBanner.code === 'RATE_LIMITED'
+                              ? 'Tài khoản tạm khóa 15 phút do nhập sai nhiều lần'
+                              : 'Không thể đăng nhập'}
+                        </p>
+                        <p className="mt-0.5 text-xs leading-relaxed">{errorBanner.message}</p>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
 
                 {/* Single Primary CTA */}
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                  {submitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : null}
                   {submitting
-                    ? 'Đang xác thực...'
+                    ? 'Đang xử lý...'
                     : tab === 'login'
-                      ? 'Đăng nhập hệ thống'
-                      : 'Tạo tài khoản khách hàng'}
+                      ? 'Đăng nhập'
+                      : 'Tạo tài khoản'}
                 </button>
 
-                <Link
-                  href={`/s/${tenantSlug || 'urban-basic'}`}
-                  className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
-                >
-                  Quay lại mua sắm (Guest)
-                </Link>
+                <div className="pt-1 text-center">
+                  <Link
+                    href={`/s/${tenantSlug || 'urban-basic'}`}
+                    className="inline-flex min-h-11 items-center justify-center text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                  >
+                    Tiếp tục xem sản phẩm mà không đăng nhập
+                  </Link>
+                </div>
               </form>
             )}
-          </section>
-        </div>
-      </main>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

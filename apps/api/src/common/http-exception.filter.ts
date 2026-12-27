@@ -29,6 +29,27 @@ function statusToDefaultCode(status: number): ErrorCode {
   }
 }
 
+function isDatabaseUnavailableError(exception: unknown): boolean {
+  if (!(exception instanceof Error)) {
+    return false;
+  }
+  const name = exception.name ?? '';
+  const msg = exception.message ?? '';
+  const prismaCode = (exception as { code?: unknown }).code;
+
+  if (name === 'PrismaClientInitializationError') {
+    return true;
+  }
+  if (typeof prismaCode === 'string' && (prismaCode === 'P1001' || prismaCode === 'P1002' || prismaCode === 'P1003')) {
+    return true;
+  }
+  return (
+    msg.includes('Environment variable not found: DATABASE_URL') ||
+    msg.includes("Can't reach database server") ||
+    msg.includes('ECONNREFUSED')
+  );
+}
+
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -64,6 +85,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
           details = record.details as Record<string, unknown>;
         }
       }
+    } else if (isDatabaseUnavailableError(exception)) {
+      status = HttpStatus.SERVICE_UNAVAILABLE;
+      code = 'VALIDATION_ERROR';
+      message =
+        'Chưa kết nối được cơ sở dữ liệu PostgreSQL. Hãy khởi chạy PostgreSQL (hoặc Docker Compose trong infra/) và cấu hình DATABASE_URL để lưu cửa hàng.';
+      details = { reason: 'DATABASE_UNAVAILABLE' };
     }
 
     const body: ApiErrorEnvelope = {

@@ -1,8 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { CheckCircle2, Eye, EyeOff, Loader2, ShieldCheck, Store } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  Sparkles,
+  Store,
+} from 'lucide-react';
 import {
   ApiClientError,
   checkTenantSlug,
@@ -30,48 +39,107 @@ const RESERVED_SLUGS = new Set([
 ]);
 
 const SLUG_REGEX = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
+const PHONE_REGEX = /^[0-9+\-\s]{9,20}$/;
+const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
 
-const PRESETS: Array<{
+interface ThemePresetOption {
   key: ThemePresetKey;
   label: string;
-  subtitle: string;
+  tagline: string;
   primary: string;
   accent: string;
   surface: string;
+  surfaceSubtle: string;
   foreground: string;
-}> = [
+  muted: string;
+  border: string;
+  headingClass: string;
+  sampleItems: Array<{ name: string; price: string; tag: string }>;
+}
+
+const PRESETS: ThemePresetOption[] = [
   {
     key: 'minimal_navy',
-    label: 'Tối giản (Urban Basic)',
-    subtitle: 'Công sở thanh lịch · Nền sáng',
+    label: 'Urban Basic',
+    tagline: 'Thanh lịch công sở, nền sáng tối giản',
     primary: '#1B365D',
     accent: '#0F766E',
     surface: '#FFFFFF',
+    surfaceSubtle: '#F8FAFC',
     foreground: '#0F172A',
+    muted: '#475569',
+    border: '#E2E8F0',
+    headingClass: 'font-sans',
+    sampleItems: [
+      { name: 'Áo sơ mi Linen cổ đứng', price: '420.000 ₫', tag: 'Thử AR' },
+      { name: 'Quần âu xếp ly ống suông', price: '540.000 ₫', tag: 'Mới' },
+    ],
   },
   {
     key: 'street_red',
-    label: 'Đen – Đỏ (Street Vibe)',
-    subtitle: 'Streetwear cá tính · Nền tối',
+    label: 'Street Vibe',
+    tagline: 'Đường phố cá tính, nền tối tương phản mạnh',
     primary: '#18181B',
     accent: '#B91C1C',
     surface: '#111827',
+    surfaceSubtle: '#1F2937',
     foreground: '#F9FAFB',
+    muted: '#D1D5DB',
+    border: '#374151',
+    headingClass: 'font-display',
+    sampleItems: [
+      { name: 'Hoodie Boxy Heavyweight 420gsm', price: '680.000 ₫', tag: 'Thử AR' },
+      { name: 'Quần Cargo túi hộp Wash đen', price: '590.000 ₫', tag: 'Drop mới' },
+    ],
   },
   {
     key: 'earth_beige',
-    label: 'Be Đất (Linen Studio)',
-    subtitle: 'Nhẹ nhàng, tự nhiên · Nền ấm',
+    label: 'Linen Studio',
+    tagline: 'Chất liệu mộc mạc, tông ấm tự nhiên',
     primary: '#78350F',
     accent: '#0F766E',
     surface: '#FAF8F5',
+    surfaceSubtle: '#F2ECE4',
     foreground: '#1C1917',
+    muted: '#57534E',
+    border: '#E7DDD2',
+    headingClass: 'font-sans',
+    sampleItems: [
+      { name: 'Áo khoác đũi dáng rộng', price: '490.000 ₫', tag: 'Thử AR' },
+      { name: 'Chân váy midi cotton màu cát', price: '380.000 ₫', tag: 'Mới' },
+    ],
   },
 ];
+
+const STEPS = [
+  { num: 1, label: 'Thông tin cửa hàng' },
+  { num: 2, label: 'Chọn phong cách' },
+  { num: 3, label: 'Mở bán ngay' },
+] as const;
+
+function slugifyShopName(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 63);
+}
+
+type SlugStatus =
+  | { state: 'idle' }
+  | { state: 'checking' }
+  | { state: 'available'; slug: string }
+  | { state: 'offline_format_ok'; slug: string }
+  | { state: 'invalid'; data: CheckSlugData };
 
 export function RegisterShopForm() {
   const [shopName, setShopName] = useState('');
   const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -79,90 +147,148 @@ export function RegisterShopForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [themePreset, setThemePreset] = useState<ThemePresetKey>('minimal_navy');
 
-  const [slugCheck, setSlugCheck] = useState<CheckSlugData | null>(null);
-  const [checkingSlug, setCheckingSlug] = useState(false);
+  const [slugStatus, setSlugStatus] = useState<SlugStatus>({ state: 'idle' });
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [created, setCreated] = useState<RegisterShopSuccessData | null>(null);
 
-  const selectedPreset = PRESETS.find((p) => p.key === themePreset) ?? PRESETS[0];
-  const activeStep = created ? 3 : shopName && slug ? 2 : 1;
+  const errorRef = useRef<HTMLDivElement>(null);
 
-  // Debounced 400ms realtime slug validation (BA-DOC-06 SCR-01 Callout #2)
+  const selectedPreset = PRESETS.find((p) => p.key === themePreset) ?? PRESETS[0];
+  const passwordValid = PASSWORD_REGEX.test(password);
+  const activeStep = created ? 3 : shopName.trim().length >= 2 && slug.trim().length >= 3 ? 2 : 1;
+
+  // Realtime debounced slug availability check (400ms)
   useEffect(() => {
     const clean = slug.trim().toLowerCase();
     if (!clean) {
-      setSlugCheck(null);
+      setSlugStatus({ state: 'idle' });
       return;
     }
     if (!SLUG_REGEX.test(clean)) {
-      setSlugCheck({
-        slug: clean,
-        available: false,
-        reason: 'INVALID_FORMAT',
-        suggestions: [],
+      setSlugStatus({
+        state: 'invalid',
+        data: { slug: clean, available: false, reason: 'INVALID_FORMAT', suggestions: [] },
       });
       return;
     }
     if (RESERVED_SLUGS.has(clean)) {
-      setSlugCheck({
-        slug: clean,
-        available: false,
-        reason: 'RESERVED_KEYWORD',
-        suggestions: [`${clean}-shop`, `${clean}-vn`, `${clean}-2026`],
+      setSlugStatus({
+        state: 'invalid',
+        data: {
+          slug: clean,
+          available: false,
+          reason: 'RESERVED_KEYWORD',
+          suggestions: [`${clean}-shop`, `${clean}-vn`, `${clean}-studio`],
+        },
       });
       return;
     }
 
+    let cancelled = false;
+    setSlugStatus({ state: 'checking' });
+
     const timer = setTimeout(async () => {
-      setCheckingSlug(true);
       try {
         const result = await checkTenantSlug(clean);
-        setSlugCheck(result);
+        if (cancelled) return;
+        if (result.available) {
+          setSlugStatus({ state: 'available', slug: result.slug });
+        } else {
+          setSlugStatus({ state: 'invalid', data: result });
+        }
       } catch {
-        // Graceful fallback when backend/DB is offline: client format check already passed
-        setSlugCheck({ slug: clean, available: true, suggestions: [] });
-      } finally {
-        setCheckingSlug(false);
+        if (cancelled) return;
+        setSlugStatus({ state: 'offline_format_ok', slug: clean });
       }
     }, 400);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [slug]);
+
+  function handleShopNameChange(nextName: string) {
+    setShopName(nextName);
+    if (!slugTouched) {
+      setSlug(slugifyShopName(nextName));
+    }
+  }
+
+  function applySuggestion(nextSlug: string) {
+    setSlugTouched(true);
+    setSlug(nextSlug);
+    setErrorMsg(null);
+    setSuggestions([]);
+  }
+
+  function showError(message: string, nextSuggestions: string[] = []) {
+    setErrorMsg(message);
+    setSuggestions(nextSuggestions);
+    requestAnimationFrame(() => {
+      errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMsg(null);
     setSuggestions([]);
 
+    const cleanShopName = shopName.trim();
     const cleanSlug = slug.trim().toLowerCase();
+    const cleanFullName = fullName.trim();
+    const cleanPhone = phone.trim();
+    const cleanEmail = email.trim();
+
+    if (cleanShopName.length < 2) {
+      showError('Vui lòng nhập tên cửa hàng từ 2 ký tự trở lên.');
+      return;
+    }
     if (!SLUG_REGEX.test(cleanSlug) || RESERVED_SLUGS.has(cleanSlug)) {
-      setErrorMsg('Slug không hợp lệ hoặc thuộc từ khóa hệ thống cấm (admin, api, www...).');
+      showError(
+        'Đường dẫn cửa hàng cần từ 3 đến 63 ký tự (chữ thường không dấu, số, dấu gạch ngang) và không trùng từ khóa hệ thống.',
+      );
+      return;
+    }
+    if (cleanFullName.length < 2) {
+      showError('Vui lòng nhập họ tên chủ cửa hàng.');
+      return;
+    }
+    if (!PHONE_REGEX.test(cleanPhone)) {
+      showError('Số điện thoại cần từ 9 đến 20 chữ số (ví dụ: 0912345678).');
+      return;
+    }
+    if (!PASSWORD_REGEX.test(password)) {
+      showError('Mật khẩu cần ít nhất 8 ký tự, bao gồm cả chữ cái và chữ số (ví dụ: Shop2026).');
       return;
     }
 
     setSubmitting(true);
     try {
       const result = await registerShop({
-        shopName: shopName.trim(),
+        shopName: cleanShopName,
         slug: cleanSlug,
-        fullName: fullName.trim(),
-        phone: phone.trim(),
-        email: email.trim(),
+        fullName: cleanFullName,
+        phone: cleanPhone,
+        email: cleanEmail,
         password,
         themePreset,
       });
       setCreated(result);
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMsg(err.message);
         const sug = err.details?.suggestions;
-        if (Array.isArray(sug)) {
-          setSuggestions(sug.filter((x): x is string => typeof x === 'string'));
-        }
+        const parsedSuggestions = Array.isArray(sug)
+          ? sug.filter((x): x is string => typeof x === 'string')
+          : [];
+        showError(err.message, parsedSuggestions);
       } else {
-        setErrorMsg('Không thể kết nối máy chủ API hoặc CSDL PostgreSQL chưa khởi chạy.');
+        showError(
+          'Không kết nối được tới máy chủ. Hãy kiểm tra dịch vụ API (cổng 4000) và cơ sở dữ liệu PostgreSQL đã bật chưa.',
+        );
       }
     } finally {
       setSubmitting(false);
@@ -170,386 +296,583 @@ export function RegisterShopForm() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-subtle text-foreground">
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2 font-semibold text-primary">
-            <Store className="h-5 w-5 text-accent" aria-hidden="true" />
-            <span>Fashion SaaS AI</span>
-          </Link>
+    <div className="min-h-screen bg-surface text-foreground">
+      {/* Slim editorial top bar */}
+      <header className="sticky top-0 z-20 border-b border-border bg-surface/95 backdrop-blur-xs">
+        <div className="mx-auto flex h-15 max-w-7xl items-center justify-between px-4 sm:px-8">
           <Link
-            href="/login"
-            className="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
+            href="/"
+            className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-primary"
           >
-            Đã có TK? Đăng nhập
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <Store className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span>Fashion SaaS</span>
           </Link>
+
+          <div className="flex items-center gap-4">
+            <span className="hidden text-sm text-muted-foreground sm:inline">
+              Đã có cửa hàng?
+            </span>
+            <Link
+              href="/login"
+              className="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
+            >
+              Đăng nhập
+            </Link>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        {/* Stepper 3 bước (Callout #1) */}
-        <ol className="mb-8 grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-3">
-          {[
-            { num: 1, title: '1. Thông tin & Slug' },
-            { num: 2, title: '2. Chọn Theme JSONB' },
-            { num: 3, title: '3. Hoàn tất FORCE RLS' },
-          ].map((st) => {
-            const active = activeStep >= st.num;
-            return (
-              <li
-                key={st.num}
-                className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-semibold ${
-                  active
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-surface-subtle text-muted-foreground'
-                }`}
-              >
-                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current text-xs">
-                  {st.num}
-                </span>
-                <span>{st.title}</span>
-              </li>
-            );
-          })}
-        </ol>
-
-        {created ? (
-          <section className="mx-auto max-w-2xl rounded-xl border border-border bg-surface p-8">
-            <div className="flex items-center gap-3 text-success">
-              <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
-              <h1 className="text-xl font-semibold">Khởi tạo cửa hàng thành công!</h1>
+      {created ? (
+        <main className="mx-auto max-w-2xl px-4 py-16 sm:px-8">
+          <div className="border-t-2 border-success pt-8">
+            <div className="inline-flex items-center gap-2 text-sm font-semibold text-success">
+              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+              <span>Cửa hàng của bạn đã sẵn sàng</span>
             </div>
-            <p className="mt-3 text-sm text-muted-foreground">
-              Cửa hàng <strong className="text-foreground">{created.tenant.name}</strong> đã được
-              cô lập PostgreSQL FORCE RLS, kích hoạt gói <strong className="text-foreground">FREE</strong>{' '}
-              và tạo sẵn tiền tố đơn <code className="font-mono text-primary">{created.tenant.orderPrefix}</code>.
+            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
+              Chào mừng {created.tenant.name}
+            </h1>
+            <p className="mt-3 max-w-xl text-base leading-relaxed text-muted-foreground">
+              Không gian bán hàng riêng tại{' '}
+              <span className="font-mono text-sm font-medium text-foreground">
+                /s/{created.tenant.slug}
+              </span>{' '}
+              đã được kích hoạt với gói Khởi đầu miễn phí, danh mục mẫu và mã đơn hàng{' '}
+              <span className="font-mono text-sm font-medium text-primary">
+                {created.tenant.orderPrefix}
+              </span>
+              .
             </p>
-            <div className="mt-6 flex flex-wrap gap-3">
+            <div className="mt-8 flex flex-wrap gap-3">
               <Link
                 href={`/s/${created.tenant.slug}`}
-                className="inline-flex min-h-11 items-center rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground"
+                className="inline-flex min-h-11 items-center rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95"
               >
-                Mở Storefront (/s/{created.tenant.slug})
+                Mở trang bán hàng
               </Link>
               <Link
                 href="/dashboard"
-                className="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-5 text-sm font-medium text-foreground"
+                className="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-6 text-sm font-medium text-foreground transition hover:bg-surface-subtle"
               >
-                Vào Merchant Dashboard
+                Vào trang quản trị
               </Link>
             </div>
-          </section>
-        ) : (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Left Form (7 cols) */}
-            <form
-              onSubmit={handleSubmit}
-              className="space-y-5 rounded-xl border border-border bg-surface p-6 lg:col-span-7"
+          </div>
+        </main>
+      ) : (
+        <div className="mx-auto grid min-h-[calc(100vh-61px)] max-w-7xl grid-cols-1 lg:grid-cols-12">
+          {/* Left column: Architectural form canvas */}
+          <main className="px-4 py-8 sm:px-8 lg:col-span-7 lg:py-12 lg:pr-12">
+            {/* Minimal sequence rail */}
+            <ol
+              aria-label="Tiến trình mở cửa hàng"
+              className="mb-8 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-border pb-5 text-sm"
             >
-              <div>
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-                  Đăng ký mở cửa hàng thời trang AI
-                </h1>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Khởi tạo cửa hàng đa tenant nguyên tử trong 1 bước, tự động cô lập dữ liệu theo RLS.
-                </p>
-              </div>
+              {STEPS.map((step) => {
+                const isDone = activeStep > step.num;
+                const isCurrent = activeStep === step.num;
+                return (
+                  <li
+                    key={step.num}
+                    className={`flex items-center gap-2 ${
+                      isCurrent
+                        ? 'font-semibold text-primary'
+                        : isDone
+                          ? 'font-medium text-foreground'
+                          : 'text-muted-foreground'
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
+                        isDone
+                          ? 'bg-accent text-accent-foreground'
+                          : isCurrent
+                            ? 'bg-primary text-primary-foreground'
+                            : 'border border-border bg-surface-subtle text-muted-foreground'
+                      }`}
+                    >
+                      {isDone ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : step.num}
+                    </span>
+                    <span>{step.label}</span>
+                  </li>
+                );
+              })}
+            </ol>
 
-              {errorMsg && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-danger/30 bg-danger/5 p-3.5 text-sm text-danger"
-                >
-                  <p className="font-medium">{errorMsg}</p>
-                  {suggestions.length > 0 && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <span className="text-xs text-muted-foreground">Gợi ý slug khác:</span>
-                      {suggestions.map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => setSlug(s)}
-                          className="rounded-full border border-border bg-surface px-3 py-1 font-mono text-xs font-medium text-primary hover:bg-surface-subtle"
-                        >
-                          {s}
-                        </button>
-                      ))}
+            <div className="max-w-xl">
+              <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-[34px] sm:leading-[1.2]">
+                Mở cửa hàng thời trang của riêng bạn
+              </h1>
+              <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
+                Hoàn tất thông tin bên dưới để có ngay gian hàng riêng, sẵn sàng đăng sản phẩm và
+                bật tính năng thử đồ AI cho khách mua.
+              </p>
+
+              <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-8">
+                {/* Group 1: Store Identity */}
+                <section className="space-y-4">
+                  <h2 className="text-sm font-semibold text-foreground">
+                    1. Thương hiệu và đường dẫn
+                  </h2>
+
+                  <div>
+                    <label
+                      htmlFor="shopName"
+                      className="block text-sm font-medium text-foreground"
+                    >
+                      Tên cửa hàng
+                    </label>
+                    <input
+                      id="shopName"
+                      name="shopName"
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={150}
+                      autoComplete="organization"
+                      value={shopName}
+                      onChange={(e) => handleShopNameChange(e.target.value)}
+                      placeholder="Ví dụ: Urban Basic Studio"
+                      className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="slug" className="block text-sm font-medium text-foreground">
+                      Đường dẫn cửa hàng
+                    </label>
+                    <div className="mt-1.5 flex items-stretch overflow-hidden rounded-md border border-border bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
+                      <input
+                        id="slug"
+                        name="slug"
+                        type="text"
+                        required
+                        minLength={3}
+                        maxLength={63}
+                        value={slug}
+                        onChange={(e) => {
+                          setSlugTouched(true);
+                          setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
+                        }}
+                        placeholder="urban-basic"
+                        className="min-h-11 flex-1 bg-transparent px-3.5 font-mono text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
+                      />
+                      <span className="flex items-center border-l border-border bg-surface-subtle px-3 font-mono text-xs text-muted-foreground">
+                        .platform.vn
+                      </span>
                     </div>
-                  )}
-                </div>
-              )}
 
-              <div>
-                <label htmlFor="shopName" className="block text-sm font-medium text-foreground">
-                  Tên cửa hàng *
-                </label>
-                <input
-                  id="shopName"
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={150}
-                  value={shopName}
-                  onChange={(e) => setShopName(e.target.value)}
-                  placeholder="Ví dụ: Urban Basic Studio"
-                  className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                />
-              </div>
-
-              {/* Slug realtime check (Callout #2) */}
-              <div>
-                <label htmlFor="slug" className="block text-sm font-medium text-foreground">
-                  Slug đường dẫn cửa hàng *
-                </label>
-                <div className="mt-1.5 flex items-stretch overflow-hidden rounded-md border border-border focus-within:border-primary">
-                  <input
-                    id="slug"
-                    type="text"
-                    required
-                    minLength={3}
-                    maxLength={63}
-                    value={slug}
-                    onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-                    placeholder="urban-basic"
-                    className="min-h-11 flex-1 bg-surface px-3.5 font-mono text-sm text-foreground focus:outline-none"
-                  />
-                  <span className="flex items-center border-l border-border bg-surface-subtle px-3 font-mono text-xs text-muted-foreground">
-                    .platform.vn
-                  </span>
-                </div>
-                <div className="mt-1.5 min-h-5 text-xs">
-                  {checkingSlug ? (
-                    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      Đang kiểm tra slug...
-                    </span>
-                  ) : slugCheck?.available ? (
-                    <span className="font-medium text-success">
-                      ✓ Slug hợp lệ và sẵn sàng khởi tạo RLS
-                    </span>
-                  ) : slugCheck && !slugCheck.available ? (
-                    <div className="space-y-1 text-danger">
-                      <p>
-                        {slugCheck.reason === 'RESERVED_KEYWORD'
-                          ? 'Từ khóa hệ thống bị cấm (admin, api, www...).'
-                          : slugCheck.reason === 'ALREADY_EXISTS'
-                            ? 'Slug đã tồn tại trên hệ thống.'
-                            : 'Chỉ dùng chữ thường, số và dấu gạch ngang (3–63 ký tự).'}
-                      </p>
-                      {slugCheck.suggestions.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {slugCheck.suggestions.map((sug) => (
-                            <button
-                              key={sug}
-                              type="button"
-                              onClick={() => setSlug(sug)}
-                              className="rounded-full border border-border bg-surface px-2.5 py-0.5 font-mono text-xs text-primary"
-                            >
-                              Dùng: {sug}
-                            </button>
-                          ))}
+                    <div className="mt-2 min-h-5 text-xs">
+                      {slugStatus.state === 'checking' ? (
+                        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          Đang kiểm tra đường dẫn...
+                        </span>
+                      ) : slugStatus.state === 'available' ? (
+                        <span className="inline-flex items-center gap-1.5 font-medium text-success">
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          Đường dẫn khả dụng
+                        </span>
+                      ) : slugStatus.state === 'offline_format_ok' ? (
+                        <span className="text-muted-foreground">
+                          Định dạng đường dẫn hợp lệ. Hệ thống sẽ kiểm tra trùng tên khi bạn bấm tạo
+                          cửa hàng.
+                        </span>
+                      ) : slugStatus.state === 'invalid' ? (
+                        <div className="space-y-2 text-danger">
+                          <p>
+                            {slugStatus.data.reason === 'RESERVED_KEYWORD'
+                              ? 'Tên đường dẫn này thuộc danh sách dành riêng của hệ thống. Hãy chọn tên khác.'
+                              : slugStatus.data.reason === 'ALREADY_EXISTS'
+                                ? 'Đường dẫn này đã có cửa hàng sử dụng.'
+                                : 'Chỉ dùng chữ thường không dấu, số và dấu gạch ngang (từ 3 đến 63 ký tự).'}
+                          </p>
+                          {slugStatus.data.suggestions.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {slugStatus.data.suggestions.map((sug) => (
+                                <button
+                                  key={sug}
+                                  type="button"
+                                  onClick={() => applySuggestion(sug)}
+                                  className="min-h-8 rounded-full border border-border bg-surface-subtle px-3 font-mono text-xs font-medium text-primary transition hover:border-primary"
+                                >
+                                  {sug}
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
                         </div>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          Khách hàng sẽ truy cập gian hàng qua địa chỉ này. Tự động tạo theo tên cửa
+                          hàng.
+                        </span>
                       )}
                     </div>
-                  ) : (
-                    <span className="text-muted-foreground">
-                      Regex: <code>^[a-z0-9-]+$</code> · Cấm từ khóa <code>admin</code>, <code>api</code>,{' '}
-                      <code>www</code>.
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="fullName" className="block text-sm font-medium text-foreground">
-                    Họ tên chủ shop *
-                  </label>
-                  <input
-                    id="fullName"
-                    type="text"
-                    required
-                    minLength={2}
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Nguyễn Văn A"
-                    className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="phone" className="block text-sm font-medium text-foreground">
-                    Số điện thoại liên hệ *
-                  </label>
-                  <input
-                    id="phone"
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="0912345678"
-                    className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="email" className="block text-sm font-medium text-foreground">
-                    Email quản trị *
-                  </label>
-                  <input
-                    id="email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@myshop.vn"
-                    className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="password" className="block text-sm font-medium text-foreground">
-                    Mật khẩu (&gt;= 8 ký tự, chữ + số) *
-                  </label>
-                  <div className="relative mt-1.5">
-                    <input
-                      id="password"
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      minLength={8}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="min-h-11 w-full rounded-md border border-border bg-surface pl-3.5 pr-11 text-sm text-foreground focus:border-primary focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                      className="absolute right-0 top-0 inline-flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground"
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
                   </div>
+                </section>
+
+                {/* Group 2: Owner Account */}
+                <section className="space-y-4 border-t border-border pt-6">
+                  <h2 className="text-sm font-semibold text-foreground">
+                    2. Tài khoản chủ cửa hàng
+                  </h2>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="fullName"
+                        className="block text-sm font-medium text-foreground"
+                      >
+                        Họ và tên
+                      </label>
+                      <input
+                        id="fullName"
+                        name="fullName"
+                        type="text"
+                        required
+                        minLength={2}
+                        autoComplete="name"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Nguyễn Minh Anh"
+                        className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="phone" className="block text-sm font-medium text-foreground">
+                        Số điện thoại
+                      </label>
+                      <input
+                        id="phone"
+                        name="phone"
+                        type="tel"
+                        required
+                        autoComplete="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="0912345678"
+                        className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="email" className="block text-sm font-medium text-foreground">
+                        Email đăng nhập
+                      </label>
+                      <input
+                        id="email"
+                        name="email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="chushop@thuonghieu.vn"
+                        className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="password"
+                        className="block text-sm font-medium text-foreground"
+                      >
+                        Mật khẩu
+                      </label>
+                      <div className="relative mt-1.5">
+                        <input
+                          id="password"
+                          name="password"
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          minLength={8}
+                          autoComplete="new-password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Tối thiểu 8 ký tự"
+                          className="min-h-11 w-full rounded-md border border-border bg-surface pl-3.5 pr-11 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                          className="absolute right-0 top-0 inline-flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground"
+                        >
+                          {showPassword ? (
+                            <EyeOff className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <Eye className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                      <p
+                        className={`mt-1.5 text-xs ${
+                          password.length === 0
+                            ? 'text-muted-foreground'
+                            : passwordValid
+                              ? 'text-success'
+                              : 'text-warning'
+                        }`}
+                      >
+                        {password.length === 0
+                          ? 'Gồm ít nhất 8 ký tự, có cả chữ cái và chữ số.'
+                          : passwordValid
+                            ? 'Mật khẩu đạt yêu cầu bảo mật.'
+                            : 'Cần tối thiểu 8 ký tự, gồm cả chữ cái và chữ số.'}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Mobile Theme Selector (visible on < lg) */}
+                <section className="space-y-3 border-t border-border pt-6 lg:hidden">
+                  <h2 className="text-sm font-semibold text-foreground">
+                    3. Phong cách gian hàng
+                  </h2>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3" role="radiogroup">
+                    {PRESETS.map((preset) => {
+                      const active = preset.key === themePreset;
+                      return (
+                        <button
+                          key={preset.key}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setThemePreset(preset.key)}
+                          className={`flex min-h-11 items-center justify-between rounded-lg border px-3.5 py-2.5 text-left transition ${
+                            active
+                              ? 'border-primary bg-surface-subtle ring-1 ring-primary'
+                              : 'border-border bg-surface'
+                          }`}
+                        >
+                          <span className="text-sm font-medium text-foreground">
+                            {preset.label}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <span
+                              className="h-4 w-4 rounded-full border border-border"
+                              style={{ backgroundColor: preset.primary }}
+                            />
+                            <span
+                              className="h-4 w-4 rounded-full border border-border"
+                              style={{ backgroundColor: preset.accent }}
+                            />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Prominent inline error banner placed right above the submit CTA */}
+                {errorMsg ? (
+                  <div
+                    ref={errorRef}
+                    role="alert"
+                    className="rounded-lg border border-danger/40 bg-danger/10 p-4 text-sm text-danger"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <div className="space-y-2">
+                        <p className="font-medium leading-snug">{errorMsg}</p>
+                        {suggestions.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <span className="text-xs text-foreground">Thử đường dẫn khác:</span>
+                            {suggestions.map((s) => (
+                              <button
+                                key={s}
+                                type="button"
+                                onClick={() => applySuggestion(s)}
+                                className="min-h-8 rounded-full border border-border bg-surface px-3 font-mono text-xs font-medium text-primary hover:border-primary"
+                              >
+                                {s}
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Single Primary CTA */}
+                <div className="space-y-3 pt-1">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {submitting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : null}
+                    {submitting ? 'Đang khởi tạo cửa hàng...' : 'Tạo cửa hàng ngay'}
+                  </button>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Bao gồm gói Khởi đầu miễn phí: tối đa 50 sản phẩm, thử đồ AR trên trình duyệt và
+                    20 lượt thử đồ AI mỗi tháng.
+                  </p>
                 </div>
-              </div>
+              </form>
+            </div>
+          </main>
 
-              {/* Single Primary CTA (Callout #4) */}
-              <button
-                type="submit"
-                disabled={submitting || (slugCheck !== null && !slugCheck.available)}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                {submitting
-                  ? 'Đang khởi tạo Tenant & PostgreSQL RLS...'
-                  : 'Tạo cửa hàng & Khởi tạo RLS tự động'}
-              </button>
-            </form>
-
-            {/* Right Theme Preset Picker & Live Preview (Callout #3) */}
-            <aside className="space-y-5 rounded-xl border border-border bg-surface p-6 lg:col-span-5">
-              <div>
-                <h2 className="text-lg font-semibold text-foreground">
-                  Xem trước nhanh Theme JSONB
+          {/* Right column: Focal Live Storefront Lookbook Preview */}
+          <aside className="border-t border-border bg-surface-subtle px-4 py-8 sm:px-8 lg:col-span-5 lg:border-l lg:border-t-0 lg:py-12">
+            <div className="lg:sticky lg:top-24">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-sm font-semibold text-foreground">
+                  Xem trước giao diện gian hàng
                 </h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Lưu trực tiếp vào cột <code className="font-mono">tenants.theme_config</code> và có
-                  thể đổi lại bất kỳ lúc nào tại SCR-14.
-                </p>
+                <span className="text-xs text-muted-foreground">
+                  Có thể đổi lại bất kỳ lúc nào
+                </span>
               </div>
 
-              {/* Mini Storefront Live Preview */}
+              {/* Realistic browser storefront preview */}
               <div
-                className="overflow-hidden rounded-lg border border-border"
+                className="mt-4 overflow-hidden rounded-xl border border-border transition-colors duration-200"
                 style={{
                   backgroundColor: selectedPreset.surface,
                   color: selectedPreset.foreground,
                 }}
               >
+                {/* Fake browser address chrome */}
                 <div
-                  className="flex items-center justify-between px-4 py-3 text-xs font-semibold text-white"
-                  style={{ backgroundColor: selectedPreset.primary }}
+                  className="flex items-center justify-between border-b px-4 py-2.5 text-xs"
+                  style={{
+                    backgroundColor: selectedPreset.surfaceSubtle,
+                    borderColor: selectedPreset.border,
+                    color: selectedPreset.muted,
+                  }}
                 >
-                  <span>{shopName.trim() || 'TÊN CỬA HÀNG CỦA BẠN'}</span>
-                  <span
-                    className="rounded-full px-2 py-0.5 text-[11px]"
-                    style={{ backgroundColor: selectedPreset.accent }}
-                  >
-                    AR + AI
+                  <div className="flex items-center gap-1.5" aria-hidden="true">
+                    <span className="h-2.5 w-2.5 rounded-full bg-current opacity-25" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-current opacity-25" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-current opacity-25" />
+                  </div>
+                  <span className="truncate font-mono text-[11px]">
+                    {slug || 'ten-cua-hang'}.platform.vn
                   </span>
                 </div>
-                <div className="space-y-3 p-4">
-                  <p className="text-sm font-semibold">
-                    {selectedPreset.label}
-                  </p>
-                  <p className="text-xs opacity-75">
-                    Storefront tại <span className="font-mono">/s/{slug || 'your-slug'}</span> ·
-                    Gói mặc định: FREE (20 lượt VTON/tháng, AR cục bộ không giới hạn).
-                  </p>
-                  <div className="flex gap-2">
-                    <span
-                      className="inline-block rounded-md px-3 py-1.5 text-xs font-semibold text-white"
-                      style={{ backgroundColor: selectedPreset.primary }}
+
+                {/* Preview Store Header */}
+                <div
+                  className="flex items-center justify-between px-5 py-3.5 text-white"
+                  style={{ backgroundColor: selectedPreset.primary }}
+                >
+                  <span
+                    className={`truncate text-sm font-semibold tracking-tight ${selectedPreset.headingClass}`}
+                  >
+                    {shopName.trim() || selectedPreset.label}
+                  </span>
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium text-white"
+                    style={{ backgroundColor: selectedPreset.accent }}
+                  >
+                    <Sparkles className="h-3 w-3" aria-hidden="true" />
+                    Tư vấn phối đồ
+                  </span>
+                </div>
+
+                {/* Preview Lookbook Hero + 2 Product Silhouettes */}
+                <div className="space-y-4 p-5">
+                  <div>
+                    <p
+                      className={`text-lg font-semibold tracking-tight ${selectedPreset.headingClass}`}
                     >
-                      CTA Chính
-                    </span>
-                    <span
-                      className="inline-block rounded-md px-3 py-1.5 text-xs font-semibold text-white"
-                      style={{ backgroundColor: selectedPreset.accent }}
-                    >
-                      AI Stylist
-                    </span>
+                      Bộ sưu tập mới nhất
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed" style={{ color: selectedPreset.muted }}>
+                      {selectedPreset.tagline}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    {selectedPreset.sampleItems.map((item) => (
+                      <div
+                        key={item.name}
+                        className="overflow-hidden rounded-lg border"
+                        style={{
+                          borderColor: selectedPreset.border,
+                          backgroundColor: selectedPreset.surfaceSubtle,
+                        }}
+                      >
+                        <div className="relative flex aspect-[4/3] items-end p-2.5">
+                          <span
+                            className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
+                            style={{ backgroundColor: selectedPreset.accent }}
+                          >
+                            {item.tag}
+                          </span>
+                        </div>
+                        <div
+                          className="border-t p-2.5"
+                          style={{
+                            borderColor: selectedPreset.border,
+                            backgroundColor: selectedPreset.surface,
+                          }}
+                        >
+                          <p className="truncate text-xs font-medium">{item.name}</p>
+                          <p
+                            className="mt-0.5 text-xs font-semibold tabular-nums"
+                            style={{ color: selectedPreset.primary }}
+                          >
+                            {item.price}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
 
-              {/* 3 Preset Options */}
-              <div className="space-y-2.5" role="radiogroup" aria-label="Chọn bảng màu cửa hàng">
+              {/* Desktop Theme Preset Picker */}
+              <div className="mt-6 hidden space-y-2.5 lg:block" role="radiogroup" aria-label="Chọn phong cách gian hàng">
                 {PRESETS.map((preset) => {
-                  const isSelected = preset.key === themePreset;
+                  const active = preset.key === themePreset;
                   return (
                     <button
                       key={preset.key}
                       type="button"
                       role="radio"
-                      aria-checked={isSelected}
+                      aria-checked={active}
                       onClick={() => setThemePreset(preset.key)}
-                      className={`flex min-h-14 w-full items-center justify-between rounded-lg border px-4 py-3 text-left transition ${
-                        isSelected
-                          ? 'border-accent bg-surface-subtle ring-1 ring-accent'
-                          : 'border-border bg-surface hover:bg-surface-subtle'
+                      className={`flex min-h-14 w-full cursor-pointer items-center justify-between rounded-lg border px-4 py-3 text-left transition ${
+                        active
+                          ? 'border-primary bg-surface ring-1 ring-primary'
+                          : 'border-border bg-surface/60 hover:bg-surface'
                       }`}
                     >
                       <div>
                         <p className="text-sm font-semibold text-foreground">{preset.label}</p>
-                        <p className="text-xs text-muted-foreground">{preset.subtitle}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{preset.tagline}</p>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        {[preset.primary, preset.accent, preset.surface].map((hex) => (
-                          <span
-                            key={hex}
-                            className="h-5 w-5 rounded-full border border-border"
-                            style={{ backgroundColor: hex }}
-                          />
-                        ))}
+                      <div className="flex shrink-0 items-center gap-1.5 pl-3">
+                        <span
+                          className="h-5 w-5 rounded-full border border-border"
+                          style={{ backgroundColor: preset.primary }}
+                        />
+                        <span
+                          className="h-5 w-5 rounded-full border border-border"
+                          style={{ backgroundColor: preset.accent }}
+                        />
+                        <span
+                          className="h-5 w-5 rounded-full border border-border"
+                          style={{ backgroundColor: preset.surface }}
+                        />
                       </div>
                     </button>
                   );
                 })}
               </div>
-
-              <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-subtle p-3 text-xs text-muted-foreground">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                <span>
-                  Bảo đảm giao dịch nguyên tử: nếu lỗi seed dữ liệu mặc định, hệ thống tự động
-                  rollback 100% không để lại dữ liệu rác.
-                </span>
-              </div>
-            </aside>
-          </div>
-        )}
-      </main>
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }
