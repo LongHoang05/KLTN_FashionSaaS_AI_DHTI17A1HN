@@ -2,7 +2,16 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Building2, Cpu, HardDrive, Layers, RefreshCw } from 'lucide-react';
+import {
+  AlertTriangle,
+  Building2,
+  CalendarClock,
+  Cpu,
+  HardDrive,
+  Layers,
+  RefreshCw,
+  Wallet,
+} from 'lucide-react';
 import {
   FALLBACK_OVERVIEW,
   fetchPlatformOverview,
@@ -49,11 +58,12 @@ export function SuperAdminOverviewDashboard() {
   }, []);
 
   const overview = data ?? FALLBACK_OVERVIEW;
+  const billing = overview.billing ?? FALLBACK_OVERVIEW.billing;
 
   return (
     <SuperAdminShell
       title="Tổng quan nền tảng"
-      subtitle="Theo dõi trạng thái các cửa hàng, hàng đợi GPU thử đồ AI, mức tiêu thụ VRAM và nhật ký hệ thống."
+      subtitle="Theo dõi doanh thu thuê bao SaaS, hợp đồng sắp hết hạn, hàng đợi GPU thử đồ AI, VRAM và nhật ký hệ thống."
       action={
         <button
           type="button"
@@ -75,6 +85,76 @@ export function SuperAdminOverviewDashboard() {
           <span>{previewNotice}</span>
         </div>
       ) : null}
+
+      {/* SaaS Subscription Revenue & Renewal Strip */}
+      <section
+        aria-label="Doanh thu thuê bao SaaS"
+        className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-3"
+      >
+        <div className="rounded-[8px] border border-border bg-surface p-5 lg:col-span-2">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Wallet className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>Doanh thu cho thuê phần mềm hàng tháng (MRR)</span>
+              </div>
+              <p className="mt-2.5 text-3xl font-semibold tabular-nums text-foreground">
+                {billing.mrrVnd.toLocaleString('vi-VN')} ₫
+                <span className="ml-2 text-sm font-normal text-muted-foreground">/ tháng</span>
+              </p>
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Ước tính doanh thu năm (ARR):{' '}
+                <strong className="font-semibold tabular-nums text-foreground">
+                  {billing.arrVnd.toLocaleString('vi-VN')} ₫
+                </strong>{' '}
+                · Từ {billing.paidActiveTenants} cửa hàng trả phí đang hoạt động
+              </p>
+            </div>
+            <Link
+              href="/super-admin/plans"
+              className="inline-flex min-h-10 items-center rounded-[6px] border border-border bg-surface-subtle px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-border/40"
+            >
+              Chỉnh giá gói thuê
+            </Link>
+          </div>
+        </div>
+
+        <div className="rounded-[8px] border border-border bg-surface p-5">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>Tình trạng hợp đồng thuê</span>
+            <CalendarClock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          </div>
+          <div className="mt-3 flex items-baseline gap-4">
+            <div>
+              <p
+                className={`text-2xl font-semibold tabular-nums ${
+                  billing.expiringSoonCount > 0 ? 'text-warning' : 'text-foreground'
+                }`}
+              >
+                {billing.expiringSoonCount}
+              </p>
+              <p className="text-xs text-muted-foreground">Sắp hết hạn (&le; 7 ngày)</p>
+            </div>
+            <div className="h-8 w-px bg-border" />
+            <div>
+              <p
+                className={`text-2xl font-semibold tabular-nums ${
+                  billing.expiredCount > 0 ? 'text-danger' : 'text-foreground'
+                }`}
+              >
+                {billing.expiredCount}
+              </p>
+              <p className="text-xs text-muted-foreground">Quá hạn thuê</p>
+            </div>
+          </div>
+          <Link
+            href="/super-admin/tenants"
+            className="mt-2.5 inline-block text-xs font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Xem hạn hợp đồng &amp; gia hạn →
+          </Link>
+        </div>
+      </section>
 
       {/* 4 Flat KPI Cards */}
       <section aria-label="Chỉ số nền tảng" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

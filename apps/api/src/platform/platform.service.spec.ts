@@ -60,12 +60,16 @@ describe('PlatformService (Super Admin UC-07, UC-08, UC-35)', () => {
         createdAt: new Date('2026-12-01T00:00:00Z'),
         subscriptions: [
           {
+            status: 'SUB_ACTIVE',
             vtonUsed: 170,
             gpuSecondsUsed: 4200,
             llmTokensUsed: 500000,
+            periodStart: new Date(Date.now() - 25 * 24 * 60 * 60 * 1000),
+            periodEnd: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
             plan: {
               code: 'PRO',
               name: 'Gói Chuyên nghiệp (PRO)',
+              priceVndMonth: 299000,
               maxVtonMonthly: 200,
               maxGpuSeconds: 12000,
               maxLlmTokens: 2000000,
@@ -121,6 +125,10 @@ describe('PlatformService (Super Admin UC-07, UC-08, UC-35)', () => {
     expect(overview.tenants.active).toBe(1);
     expect(overview.tenants.suspended).toBe(1);
     expect(overview.tenants.proCount).toBe(1);
+    expect(overview.billing.mrrVnd).toBe(299000);
+    expect(overview.billing.arrVnd).toBe(299000 * 12);
+    expect(overview.billing.paidActiveTenants).toBe(1);
+    expect(overview.billing.expiringSoonCount).toBe(1);
     expect(overview.vtonQueue.queued).toBe(1);
     expect(overview.vtonQueue.processing).toBe(1);
     expect(overview.vtonQueue.completed24h).toBe(2);
@@ -264,6 +272,53 @@ describe('PlatformService (Super Admin UC-07, UC-08, UC-35)', () => {
     expect(tx.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ action: 'TENANT_OWNER_PASSWORD_RESET' }),
+      }),
+    );
+  });
+
+  it('renews tenant subscription by N months, resets usage when requested and logs SUBSCRIPTION_RENEWED', async () => {
+    const { prismaTenant, client, tx } = makeMockPrisma();
+    const currentEnd = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    const expectedEnd = new Date(currentEnd.getTime() + 3 * 30 * 24 * 60 * 60 * 1000);
+    client.tenant.findUnique.mockResolvedValue({
+      id: 'aaaaaaaa-0000-0000-0000-000000000001',
+      slug: 'urban-basic',
+    });
+    tx.subscription.findFirst.mockResolvedValue({
+      id: 'sub-pro-1',
+      status: 'SUB_ACTIVE',
+      periodEnd: currentEnd,
+      plan: { code: 'PRO', priceVndMonth: 299000 },
+    });
+    tx.subscription.update.mockResolvedValue({
+      id: 'sub-pro-1',
+      status: 'SUB_ACTIVE',
+      periodEnd: expectedEnd,
+    });
+
+    const service = new PlatformService(prismaTenant);
+    const res = await service.renewTenantSubscription(
+      'aaaaaaaa-0000-0000-0000-000000000001',
+      { months: 3, resetUsage: true, reason: 'Đã nhận chuyển khoản gia hạn 3 tháng gói PRO' },
+      SUPER_ADMIN_ACTOR,
+    );
+
+    expect(res.months).toBe(3);
+    expect(res.amountVnd).toBe(897000);
+    expect(tx.subscription.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'sub-pro-1' },
+        data: expect.objectContaining({
+          status: 'SUB_ACTIVE',
+          vtonUsed: 0,
+          gpuSecondsUsed: 0,
+          llmTokensUsed: 0,
+        }),
+      }),
+    );
+    expect(tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'SUBSCRIPTION_RENEWED' }),
       }),
     );
   });

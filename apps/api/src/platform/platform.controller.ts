@@ -24,6 +24,7 @@ import {
   CreateTenantByAdminDto,
   QueryAiUsageLogsDto,
   QueryTenantsDto,
+  RenewSubscriptionDto,
   ResetOwnerPasswordDto,
   UpdatePlanDto,
   UpdateTenantPlanDto,
@@ -188,6 +189,19 @@ export class PlatformController {
     @Req() req: RequestWithCorrelationId,
   ): Promise<ApiSuccessEnvelope<Awaited<ReturnType<PlatformService['resetTenantOwnerPassword']>>>> {
     const data = await this.platformService.resetTenantOwnerPassword(id, dto, user);
+    return { success: true, data, correlationId: req.correlationId ?? '' };
+  }
+
+  @Post('tenants/:id/renew')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Gia hạn hợp đồng thuê bao SaaS (+1/3/6/12 tháng) & ghi audit_logs' })
+  async renewTenantSubscription(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RenewSubscriptionDto,
+    @CurrentUser() user: JwtUserPayload,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<Awaited<ReturnType<PlatformService['renewTenantSubscription']>>>> {
+    const data = await this.platformService.renewTenantSubscription(id, dto, user);
     return { success: true, data, correlationId: req.correlationId ?? '' };
   }
 }

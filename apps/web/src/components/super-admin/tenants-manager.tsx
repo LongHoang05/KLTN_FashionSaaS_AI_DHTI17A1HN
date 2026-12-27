@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  CalendarPlus,
   Check,
   CheckCircle2,
   Copy,
@@ -24,6 +25,7 @@ import {
   fetchTenantDetail,
   patchTenantPlan,
   patchTenantStatus,
+  renewTenantSubscriptionAdmin,
   resetTenantOwnerPasswordAdmin,
   type SuperAdminTenantItem,
   type TenantDetailData,
@@ -75,6 +77,11 @@ export function SuperAdminTenantsManager() {
   const [nextPlanCode, setNextPlanCode] = useState<'FREE' | 'PRO'>('PRO');
   const [planReason, setPlanReason] = useState('');
   const [resetUsage, setResetUsage] = useState(false);
+
+  const [renewTenant, setRenewTenant] = useState<SuperAdminTenantItem | null>(null);
+  const [renewMonths, setRenewMonths] = useState<1 | 3 | 6 | 12>(1);
+  const [renewResetUsage, setRenewResetUsage] = useState(true);
+  const [renewReason, setRenewReason] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newShopName, setNewShopName] = useState('');
@@ -294,6 +301,81 @@ export function SuperAdminTenantsManager() {
     }
   }
 
+  async function handleConfirmRenew(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!renewTenant) return;
+    const cleanReason = renewReason.trim();
+    if (cleanReason.length < 5) {
+      setFeedback({ kind: 'err', text: 'Vui lòng nhập ghi chú gia hạn tối thiểu 5 ký tự.' });
+      return;
+    }
+
+    setSubmitting(true);
+    setFeedback(null);
+
+    try {
+      if (isPreviewMode) {
+        const currentEnd = renewTenant.subscription.periodEnd
+          ? new Date(renewTenant.subscription.periodEnd)
+          : new Date();
+        const base = currentEnd.getTime() > Date.now() ? currentEnd : new Date();
+        const nextEnd = new Date(base.getTime() + renewMonths * 30 * 24 * 60 * 60 * 1000);
+        const daysRemaining = Math.ceil((nextEnd.getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+        setTenants((prev) =>
+          prev.map((item) =>
+            item.id === renewTenant.id
+              ? {
+                  ...item,
+                  subscription: {
+                    ...item.subscription,
+                    status: item.planCode === 'PRO' ? 'SUB_ACTIVE' : item.subscription.status,
+                    periodEnd: nextEnd.toISOString(),
+                    daysRemaining,
+                    renewalState: item.subscription.priceVndMonth > 0 ? 'ACTIVE' : 'FREE',
+                  },
+                  usage: renewResetUsage
+                    ? {
+                        ...item.usage,
+                        vtonUsed: 0,
+                        gpuSecondsUsed: 0,
+                        llmTokensUsed: 0,
+                        vtonPct: 0,
+                        llmPct: 0,
+                        alertLevel: 'OK',
+                      }
+                    : item.usage,
+                }
+              : item,
+          ),
+        );
+        setFeedback({
+          kind: 'ok',
+          text: `Đã gia hạn +${renewMonths} tháng cho ${renewTenant.name} (chế độ xem trước).`,
+        });
+      } else {
+        const res = await renewTenantSubscriptionAdmin(renewTenant.id, {
+          months: renewMonths,
+          resetUsage: renewResetUsage,
+          reason: cleanReason,
+        });
+        await loadTenants();
+        setFeedback({
+          kind: 'ok',
+          text: `Đã gia hạn +${res.months} tháng gói ${res.planCode} cho ${renewTenant.name} (tổng ${res.amountVnd.toLocaleString('vi-VN')} ₫ · đến ${new Date(res.periodEnd).toLocaleDateString('vi-VN')}).`,
+        });
+      }
+      setRenewTenant(null);
+      setRenewReason('');
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof SuperAdminApiError ? err.message : 'Không thể gia hạn hợp đồng thuê bao.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleCreateDirect(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSubmitting(true);
@@ -378,6 +460,7 @@ export function SuperAdminTenantsManager() {
         maxGpuSeconds: tenant.usage.maxGpuSeconds,
         maxLlmTokens: tenant.usage.maxLlmTokens,
       },
+      subscription: tenant.subscription,
       usage: {
         productCount: isPro ? 24 : 8,
         staffCount: isPro ? 3 : 1,
@@ -628,7 +711,7 @@ export function SuperAdminTenantsManager() {
               <tr className="border-b border-border bg-surface-subtle text-xs font-medium text-muted-foreground">
                 <th className="px-4 py-3">Cửa hàng</th>
                 <th className="px-4 py-3">Trạng thái</th>
-                <th className="px-4 py-3">Gói</th>
+                <th className="px-4 py-3">Gói &amp; Hạn thuê</th>
                 <th className="px-4 py-3">Hạn mức VTON</th>
                 <th className="px-4 py-3">GPU / LLM</th>
                 <th className="px-4 py-3 text-right">Thao tác</th>
@@ -671,9 +754,37 @@ export function SuperAdminTenantsManager() {
                     </span>
                   </td>
                   <td className="px-4 py-4">
-                    <span className="inline-flex rounded-[4px] border border-border bg-surface-subtle px-2.5 py-0.5 text-xs font-semibold text-foreground">
-                      {tenant.planCode}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex rounded-[4px] border border-border bg-surface-subtle px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                        {tenant.planCode}
+                      </span>
+                      {tenant.subscription.priceVndMonth > 0 ? (
+                        <span className="text-xs font-medium tabular-nums text-foreground">
+                          {tenant.subscription.priceVndMonth.toLocaleString('vi-VN')}đ/th
+                        </span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Miễn phí</span>
+                      )}
+                    </div>
+                    {tenant.subscription.periodEnd ? (
+                      <p
+                        className={`mt-1 text-xs tabular-nums ${
+                          tenant.subscription.renewalState === 'EXPIRED'
+                            ? 'font-medium text-danger'
+                            : tenant.subscription.renewalState === 'EXPIRING_SOON'
+                              ? 'font-medium text-warning'
+                              : 'text-muted-foreground'
+                        }`}
+                      >
+                        {tenant.subscription.renewalState === 'EXPIRED'
+                          ? `Quá hạn (${new Date(tenant.subscription.periodEnd).toLocaleDateString('vi-VN')})`
+                          : `Hết hạn ${new Date(tenant.subscription.periodEnd).toLocaleDateString('vi-VN')}${
+                              tenant.subscription.daysRemaining !== null
+                                ? ` · còn ${tenant.subscription.daysRemaining} ngày`
+                                : ''
+                            }`}
+                      </p>
+                    ) : null}
                   </td>
                   <td className="px-4 py-4">
                     <div className="w-36">
@@ -735,6 +846,21 @@ export function SuperAdminTenantsManager() {
                         </>
                       ) : (
                         <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRenewTenant(tenant);
+                              setRenewMonths(1);
+                              setRenewResetUsage(true);
+                              setRenewReason(
+                                `Đã xác nhận thanh toán gia hạn gói ${tenant.planCode} cho cửa hàng ${tenant.name}`,
+                              );
+                            }}
+                            className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[6px] border border-accent/40 bg-accent/5 px-3 text-xs font-medium text-accent transition-colors hover:bg-accent/15"
+                          >
+                            <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Gia hạn
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -932,6 +1058,111 @@ export function SuperAdminTenantsManager() {
                 className="min-h-11 cursor-pointer rounded-[6px] bg-primary px-5 text-sm font-medium text-primary-foreground disabled:opacity-60"
               >
                 {submitting ? 'Đang lưu...' : 'Lưu cấu hình gói'}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {/* Modal: Renew SaaS Subscription (+1 / 3 / 6 / 12 months) */}
+      {renewTenant ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="renew-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4"
+        >
+          <form
+            onSubmit={handleConfirmRenew}
+            className="w-full max-w-md rounded-[8px] border border-border bg-surface p-6 shadow-md"
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="renew-modal-title" className="text-base font-semibold text-foreground">
+                Gia hạn hợp đồng thuê · {renewTenant.name}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setRenewTenant(null)}
+                aria-label="Đóng hộp thoại"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[4px] text-muted-foreground hover:bg-surface-subtle"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <p className="mt-2 text-xs text-muted-foreground">
+              Gói hiện tại: <strong className="text-foreground">{renewTenant.planCode}</strong> (
+              {renewTenant.subscription.priceVndMonth.toLocaleString('vi-VN')} ₫/tháng)
+              {renewTenant.subscription.periodEnd
+                ? ` · Hết hạn hiện tại: ${new Date(renewTenant.subscription.periodEnd).toLocaleDateString('vi-VN')}`
+                : ''}
+            </p>
+
+            <div className="mt-4 grid grid-cols-4 gap-2" role="radiogroup" aria-label="Số tháng gia hạn">
+              {([1, 3, 6, 12] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={renewMonths === m}
+                  onClick={() => setRenewMonths(m)}
+                  className={`min-h-11 cursor-pointer rounded-[6px] border text-xs font-semibold transition-colors ${
+                    renewMonths === m
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-surface text-foreground hover:bg-surface-subtle'
+                  }`}
+                >
+                  +{m} tháng
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-3 rounded-[6px] border border-border bg-surface-subtle px-3.5 py-2.5 text-xs">
+              <span className="text-muted-foreground">Phí thuê dự kiến cho chu kỳ gia hạn: </span>
+              <strong className="font-semibold tabular-nums text-foreground">
+                {(renewTenant.subscription.priceVndMonth * renewMonths).toLocaleString('vi-VN')} ₫
+              </strong>
+            </div>
+
+            <div className="mt-4">
+              <label htmlFor="renewReason" className="block text-sm font-medium text-foreground">
+                Ghi chú thanh toán / Mã giao dịch (lưu audit_logs)
+              </label>
+              <input
+                id="renewReason"
+                type="text"
+                required
+                minLength={5}
+                value={renewReason}
+                onChange={(e) => setRenewReason(e.target.value)}
+                className="mt-1.5 min-h-11 w-full rounded-[6px] border border-border bg-surface px-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
+              />
+            </div>
+
+            <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2.5 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={renewResetUsage}
+                onChange={(e) => setRenewResetUsage(e.target.checked)}
+                className="h-4 w-4 rounded border-border accent-primary"
+              />
+              <span>Đặt lại hạn mức VTON, GPU &amp; LLM về 0 cho chu kỳ thuê mới</span>
+            </label>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRenewTenant(null)}
+                className="min-h-11 cursor-pointer rounded-[6px] border border-border bg-surface px-4 text-sm font-medium text-foreground hover:bg-surface-subtle"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="min-h-11 cursor-pointer rounded-[6px] bg-primary px-5 text-sm font-medium text-primary-foreground disabled:opacity-60"
+              >
+                {submitting ? 'Đang gia hạn...' : `Xác nhận gia hạn +${renewMonths} tháng`}
               </button>
             </div>
           </form>
@@ -1171,6 +1402,55 @@ export function SuperAdminTenantsManager() {
                 </div>
               ) : (
                 <>
+                  {/* Subscription Contract & Billing Summary */}
+                  <section className="rounded-[8px] border border-border bg-surface p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Hợp đồng thuê bao SaaS
+                      </h3>
+                      <span
+                        className={`rounded-[4px] px-2 py-0.5 text-[11px] font-medium ${
+                          detailData.subscription.renewalState === 'EXPIRED'
+                            ? 'bg-danger/10 text-danger'
+                            : detailData.subscription.renewalState === 'EXPIRING_SOON'
+                              ? 'bg-warning/15 text-warning'
+                              : 'bg-success/10 text-success'
+                        }`}
+                      >
+                        {detailData.subscription.renewalState === 'EXPIRED'
+                          ? 'Quá hạn thuê'
+                          : detailData.subscription.renewalState === 'EXPIRING_SOON'
+                            ? 'Sắp hết hạn'
+                            : detailData.subscription.renewalState === 'FREE'
+                              ? 'Gói miễn phí'
+                              : 'Đang hiệu lực'}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 grid grid-cols-2 gap-3 text-xs">
+                      <div className="rounded-[6px] bg-surface-subtle p-3">
+                        <p className="text-muted-foreground">Phí thuê gói {detailData.plan.code}</p>
+                        <p className="mt-1 text-sm font-semibold tabular-nums text-foreground">
+                          {detailData.subscription.priceVndMonth.toLocaleString('vi-VN')} ₫/tháng
+                        </p>
+                      </div>
+                      <div className="rounded-[6px] bg-surface-subtle p-3">
+                        <p className="text-muted-foreground">Hạn hợp đồng hiện tại</p>
+                        <p className="mt-1 text-sm font-semibold tabular-nums text-foreground">
+                          {detailData.subscription.periodEnd
+                            ? new Date(detailData.subscription.periodEnd).toLocaleDateString('vi-VN')
+                            : '—'}
+                        </p>
+                        {detailData.subscription.daysRemaining !== null ? (
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {detailData.subscription.daysRemaining > 0
+                              ? `Còn ${detailData.subscription.daysRemaining} ngày`
+                              : `Quá hạn ${Math.abs(detailData.subscription.daysRemaining)} ngày`}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                  </section>
+
                   {/* Usage vs Plan Limits */}
                   <section className="rounded-[8px] border border-border bg-surface-subtle p-4">
                     <div className="flex items-center justify-between">

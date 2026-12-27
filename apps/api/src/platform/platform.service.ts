@@ -19,6 +19,7 @@ import type {
   CreateTenantByAdminDto,
   QueryAiUsageLogsDto,
   QueryTenantsDto,
+  RenewSubscriptionDto,
   ResetOwnerPasswordDto,
   UpdatePlanDto,
   UpdateTenantPlanDto,
@@ -26,6 +27,16 @@ import type {
 } from './dto/platform.dto.js';
 
 export type QuotaAlertLevel = 'OK' | 'WARNING_80' | 'EXHAUSTED_100';
+export type RenewalState = 'FREE' | 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED';
+
+export interface TenantSubscriptionSummary {
+  status: string;
+  priceVndMonth: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+  daysRemaining: number | null;
+  renewalState: RenewalState;
+}
 
 export interface SuperAdminTenantItem {
   id: string;
@@ -38,6 +49,7 @@ export interface SuperAdminTenantItem {
   createdAt: string;
   planCode: string;
   planName: string;
+  subscription: TenantSubscriptionSummary;
   usage: {
     vtonUsed: number;
     maxVtonMonthly: number;
@@ -59,6 +71,13 @@ export interface PlatformOverviewResult {
     provisioning: number;
     proCount: number;
     freeCount: number;
+  };
+  billing: {
+    mrrVnd: number;
+    arrVnd: number;
+    paidActiveTenants: number;
+    expiringSoonCount: number;
+    expiredCount: number;
   };
   vtonQueue: {
     validating: number;
@@ -136,6 +155,46 @@ function resolveQuotaAlert(vtonPct: number, llmPct: number): QuotaAlertLevel {
   return 'OK';
 }
 
+function buildSubscriptionSummary(
+  sub:
+    | {
+        status?: string;
+        periodStart?: Date | null;
+        periodEnd?: Date | null;
+        plan?: { code: string; priceVndMonth?: number } | null;
+      }
+    | undefined,
+): TenantSubscriptionSummary {
+  const planCode = sub?.plan?.code ?? 'FREE';
+  const priceVndMonth =
+    sub?.plan?.priceVndMonth ?? (planCode === 'PRO' ? DEFAULT_PLANS.PRO.priceVndMonth : 0);
+  const periodStart = sub?.periodStart ? sub.periodStart.toISOString() : null;
+  const periodEnd = sub?.periodEnd ? sub.periodEnd.toISOString() : null;
+  const daysRemaining = sub?.periodEnd
+    ? Math.ceil((sub.periodEnd.getTime() - Date.now()) / (24 * 60 * 60 * 1000))
+    : null;
+
+  let renewalState: RenewalState = 'FREE';
+  if (priceVndMonth > 0 || planCode === 'PRO') {
+    if (daysRemaining !== null && daysRemaining <= 0) {
+      renewalState = 'EXPIRED';
+    } else if (daysRemaining !== null && daysRemaining <= 7) {
+      renewalState = 'EXPIRING_SOON';
+    } else {
+      renewalState = 'ACTIVE';
+    }
+  }
+
+  return {
+    status: sub?.status ?? 'FREE',
+    priceVndMonth,
+    periodStart,
+    periodEnd,
+    daysRemaining,
+    renewalState,
+  };
+}
+
 @Injectable()
 export class PlatformService {
   constructor(private readonly prismaTenant: PrismaTenantService) {}
@@ -199,6 +258,7 @@ export class PlatformService {
         createdAt: t.createdAt.toISOString(),
         planCode: plan?.code ?? 'FREE',
         planName: plan?.name ?? DEFAULT_PLANS.FREE.name,
+        subscription: buildSubscriptionSummary(sub),
         usage: {
           vtonUsed,
           maxVtonMonthly: maxVton,
@@ -254,6 +314,20 @@ export class PlatformService {
     const proCount = tenants.filter((t) => t.planCode === 'PRO').length;
     const freeCount = tenants.length - proCount;
 
+    const paidActive = tenants.filter(
+      (t) =>
+        t.status === 'ACTIVE' &&
+        t.subscription.priceVndMonth > 0 &&
+        t.subscription.renewalState !== 'EXPIRED',
+    );
+    const mrrVnd = paidActive.reduce((sum, t) => sum + t.subscription.priceVndMonth, 0);
+    const expiringSoonCount = tenants.filter(
+      (t) => t.status === 'ACTIVE' && t.subscription.renewalState === 'EXPIRING_SOON',
+    ).length;
+    const expiredCount = tenants.filter(
+      (t) => t.subscription.renewalState === 'EXPIRED',
+    ).length;
+
     const validating = activeVtonJobs.filter((j) => j.status === 'VALIDATING').length;
     const queued = activeVtonJobs.filter((j) => j.status === 'QUEUED').length;
     const processing = activeVtonJobs.filter((j) => j.status === 'PROCESSING').length;
@@ -296,6 +370,13 @@ export class PlatformService {
         provisioning,
         proCount,
         freeCount,
+      },
+      billing: {
+        mrrVnd,
+        arrVnd: mrrVnd * 12,
+        paidActiveTenants: paidActive.length,
+        expiringSoonCount,
+        expiredCount,
       },
       vtonQueue: {
         validating,
@@ -983,6 +1064,7 @@ export class PlatformService {
         maxGpuSeconds: plan?.maxGpuSeconds ?? DEFAULT_PLANS.FREE.maxGpuSeconds,
         maxLlmTokens: plan?.maxLlmTokens ?? DEFAULT_PLANS.FREE.maxLlmTokens,
       },
+      subscription: buildSubscriptionSummary(sub),
       usage: {
         productCount: scopedStats.productCount,
         staffCount: scopedStats.staffCount,
@@ -1068,5 +1150,82 @@ export class PlatformService {
       ownerEmail: ownerMember.user.email,
       ownerName: ownerMember.user.fullName,
     };
+  }
+
+  async renewTenantSubscription(
+    tenantId: string,
+    dto: RenewSubscriptionDto,
+    actor: JwtUserPayload,
+  ) {
+    const tenant = await this.prismaTenant.client.tenant.findUnique({ where: { id: tenantId } });
+    if (!tenant) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Không tìm thấy cửa hàng yêu cầu',
+      });
+    }
+
+    const resetUsage = dto.resetUsage ?? true;
+
+    return this.prismaTenant.runInTenant(tenantId, async (tx) => {
+      const currentSub = await tx.subscription.findFirst({
+        where: { tenantId },
+        orderBy: { createdAt: 'desc' },
+        include: { plan: true },
+      });
+
+      if (!currentSub) {
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: 'Cửa hàng chưa có hợp đồng thuê bao để gia hạn',
+        });
+      }
+
+      const now = new Date();
+      const baseDate = currentSub.periodEnd > now ? currentSub.periodEnd : now;
+      const nextPeriodEnd = new Date(
+        baseDate.getTime() + dto.months * 30 * 24 * 60 * 60 * 1000,
+      );
+      const nextStatus = currentSub.plan.code === 'PRO' ? 'SUB_ACTIVE' : currentSub.status;
+      const amountVnd = currentSub.plan.priceVndMonth * dto.months;
+
+      const updated = await tx.subscription.update({
+        where: { id: currentSub.id },
+        data: {
+          status: nextStatus,
+          periodEnd: nextPeriodEnd,
+          ...(resetUsage ? { vtonUsed: 0, gpuSecondsUsed: 0, llmTokensUsed: 0 } : {}),
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          actorId: actor.sub,
+          actorRole: actor.role,
+          action: 'SUBSCRIPTION_RENEWED',
+          entityType: 'subscriptions',
+          entityId: currentSub.id,
+          oldValue: { periodEnd: currentSub.periodEnd.toISOString(), status: currentSub.status },
+          newValue: {
+            periodEnd: nextPeriodEnd.toISOString(),
+            status: nextStatus,
+            months: dto.months,
+            amountVnd,
+            resetUsage,
+          },
+          reason: dto.reason.trim(),
+        },
+      });
+
+      return {
+        tenantId,
+        planCode: currentSub.plan.code,
+        months: dto.months,
+        amountVnd,
+        periodEnd: updated.periodEnd.toISOString(),
+        status: updated.status,
+      };
+    });
   }
 }

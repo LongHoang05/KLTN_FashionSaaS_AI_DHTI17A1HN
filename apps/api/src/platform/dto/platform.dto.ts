@@ -217,3 +217,22 @@ export class ResetOwnerPasswordDto {
   @MaxLength(500)
   reason!: string;
 }
+
+export class RenewSubscriptionDto {
+  @ApiProperty({ enum: [1, 3, 6, 12], default: 1, example: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @IsIn([1, 3, 6, 12], { message: 'Chu kỳ gia hạn hỗ trợ 1, 3, 6 hoặc 12 tháng' })
+  months!: 1 | 3 | 6 | 12;
+
+  @ApiPropertyOptional({ default: true })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  resetUsage?: boolean;
+
+  @ApiProperty({ example: 'Đã xác nhận chuyển khoản gia hạn gói PRO 1 tháng' })
+  @IsString()
+  @MinLength(5, { message: 'Vui lòng nhập ghi chú gia hạn tối thiểu 5 ký tự' })
+  @MaxLength(500)
+  reason!: string;
+}

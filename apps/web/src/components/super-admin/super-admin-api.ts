@@ -1,6 +1,16 @@
 import type { ApiErrorEnvelope, ApiSuccessEnvelope } from '@/types/sse';
 
 export type QuotaAlertLevel = 'OK' | 'WARNING_80' | 'EXHAUSTED_100';
+export type RenewalState = 'FREE' | 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED';
+
+export interface TenantSubscriptionSummary {
+  status: string;
+  priceVndMonth: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+  daysRemaining: number | null;
+  renewalState: RenewalState;
+}
 
 export interface SuperAdminTenantItem {
   id: string;
@@ -13,6 +23,7 @@ export interface SuperAdminTenantItem {
   createdAt: string;
   planCode: 'FREE' | 'PRO' | string;
   planName: string;
+  subscription: TenantSubscriptionSummary;
   usage: {
     vtonUsed: number;
     maxVtonMonthly: number;
@@ -34,6 +45,13 @@ export interface PlatformOverviewData {
     provisioning: number;
     proCount: number;
     freeCount: number;
+  };
+  billing: {
+    mrrVnd: number;
+    arrVnd: number;
+    paidActiveTenants: number;
+    expiringSoonCount: number;
+    expiredCount: number;
   };
   vtonQueue: {
     validating: number;
@@ -167,6 +185,7 @@ export interface TenantDetailData {
     maxGpuSeconds: number;
     maxLlmTokens: number;
   };
+  subscription: TenantSubscriptionSummary;
   usage: {
     productCount: number;
     staffCount: number;
@@ -379,6 +398,23 @@ export function resetTenantOwnerPasswordAdmin(
   });
 }
 
+export function renewTenantSubscriptionAdmin(
+  tenantId: string,
+  payload: { months: 1 | 3 | 6 | 12; resetUsage?: boolean; reason: string },
+): Promise<{
+  tenantId: string;
+  planCode: string;
+  months: number;
+  amountVnd: number;
+  periodEnd: string;
+  status: string;
+}> {
+  return requestSuperAdmin(`/api/v1/super-admin/tenants/${tenantId}/renew`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export const FALLBACK_PLANS: PlatformPlanItem[] = [
   {
     id: '10000000-0000-0000-0000-000000000001',
@@ -456,6 +492,14 @@ export const FALLBACK_TENANTS: SuperAdminTenantItem[] = [
     createdAt: '2026-12-01T08:00:00.000Z',
     planCode: 'PRO',
     planName: 'Gói Chuyên nghiệp (PRO)',
+    subscription: {
+      status: 'SUB_ACTIVE',
+      priceVndMonth: 299000,
+      periodStart: '2026-12-01T08:00:00.000Z',
+      periodEnd: '2027-01-20T08:00:00.000Z',
+      daysRemaining: 24,
+      renewalState: 'ACTIVE',
+    },
     usage: {
       vtonUsed: 164,
       maxVtonMonthly: 200,
@@ -479,6 +523,14 @@ export const FALLBACK_TENANTS: SuperAdminTenantItem[] = [
     createdAt: '2026-12-04T09:30:00.000Z',
     planCode: 'FREE',
     planName: 'Gói Miễn phí (Khởi đầu)',
+    subscription: {
+      status: 'FREE',
+      priceVndMonth: 0,
+      periodStart: '2026-12-04T09:30:00.000Z',
+      periodEnd: '2027-01-03T09:30:00.000Z',
+      daysRemaining: 7,
+      renewalState: 'FREE',
+    },
     usage: {
       vtonUsed: 12,
       maxVtonMonthly: 20,
@@ -501,6 +553,13 @@ export const FALLBACK_OVERVIEW: PlatformOverviewData = {
     provisioning: 0,
     proCount: 1,
     freeCount: 1,
+  },
+  billing: {
+    mrrVnd: 299000,
+    arrVnd: 3588000,
+    paidActiveTenants: 1,
+    expiringSoonCount: 0,
+    expiredCount: 0,
   },
   vtonQueue: {
     validating: 0,
