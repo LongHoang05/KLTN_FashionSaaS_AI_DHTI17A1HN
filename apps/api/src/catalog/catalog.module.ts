@@ -2,13 +2,15 @@ import { Module } from '@nestjs/common';
 import { StoreModule } from '../store/store.module.js';
 import { CatalogService } from './catalog.service.js';
 import { MerchantCatalogController } from './merchant-catalog.controller.js';
+import { MerchantDashboardController } from './merchant-dashboard.controller.js';
+import { MerchantDashboardService } from './merchant-dashboard.service.js';
 import { StorefrontController } from './storefront.controller.js';
 
-/** Owner: Trương Huy Đồng — Categories, Products, SKU variants & Storefront Catalog (UC-11..13, 16) */
+/** Owner: Trương Huy Đồng — Categories, Products, SKU variants & Merchant Dashboard (SCR-11..14, 17) */
 @Module({
   imports: [StoreModule],
-  controllers: [StorefrontController, MerchantCatalogController],
-  providers: [CatalogService],
-  exports: [CatalogService],
+  controllers: [StorefrontController, MerchantCatalogController, MerchantDashboardController],
+  providers: [CatalogService, MerchantDashboardService],
+  exports: [CatalogService, MerchantDashboardService],
 })
 export class CatalogModule {}
