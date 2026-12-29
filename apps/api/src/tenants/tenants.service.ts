@@ -33,7 +33,13 @@ export interface PublicTenantConfig {
 
 export interface RegisterShopResult {
   tenant: PublicTenantConfig;
-  session: AuthSessionResult;
+  pendingApproval: boolean;
+  owner: {
+    id: string;
+    email: string;
+    fullName: string;
+  };
+  session?: AuthSessionResult;
 }
 
 @Injectable()
@@ -185,36 +191,32 @@ export class TenantsService {
         ],
       });
 
-      const activeTenant = await tx.tenant.update({
-        where: { id: createdTenant.id },
-        data: { status: 'ACTIVE' },
-      });
-
+      // Keep tenant in PROVISIONING state until Super Admin explicitly approves & activates (Cách B)
       await tx.auditLog.create({
         data: {
-          tenantId: activeTenant.id,
+          tenantId: createdTenant.id,
           actorId: createdOwner.id,
           actorRole: 'TENANT_ADMIN',
-          action: 'TENANT_CREATED',
+          action: 'TENANT_REGISTRATION_REQUESTED',
           entityType: 'tenants',
-          entityId: activeTenant.id,
-          newValue: { slug: activeTenant.slug, themePreset, plan: 'FREE' },
+          entityId: createdTenant.id,
+          newValue: { slug: createdTenant.slug, themePreset, plan: 'FREE', status: 'PROVISIONING' },
+          reason: 'Đăng ký mở cửa hàng mới — chờ Super Admin xét duyệt',
         },
       });
 
-      return { tenant: activeTenant, owner: createdOwner };
+      return { tenant: createdTenant, owner: createdOwner };
     });
 
-    const session = await this.authService.issueSessionForUser(
-      owner,
-      tenant.id,
-      'TENANT_ADMIN',
-      meta,
-    );
-
+    void meta;
     return {
       tenant: this.toPublicConfig(tenant),
-      session,
+      pendingApproval: true,
+      owner: {
+        id: owner.id,
+        email: owner.email,
+        fullName: owner.fullName,
+      },
     };
   }
 
@@ -241,6 +243,12 @@ export class TenantsService {
       throw new ForbiddenException({
         code: 'TENANT_SUSPENDED',
         message: 'Cửa hàng hiện đang tạm ngưng hoạt động',
+      });
+    }
+    if (tenant.status === 'PROVISIONING') {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Cửa hàng đang chờ quản trị nền tảng xét duyệt kích hoạt',
       });
     }
 

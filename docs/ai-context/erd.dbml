@@ -1,0 +1,762 @@
+// =============================================================================
+// KLTN Fashion SaaS AI — ERD 33 bang (sinh tu dong tu apps/api/prisma/schema.prisma)
+// Cach dung: Copy toan bo file nay -> dan vao https://dbdiagram.io/d -> bam Auto-arrange
+// =============================================================================
+
+Project KLTN_Fashion_SaaS_AI {
+  database_type: 'PostgreSQL'
+  Note: 'Multi-tenant Fashion SaaS + 100% Self-Hosted AI (33 tables, 29 FORCE RLS)'
+}
+
+Enum TenantStatus {
+  PROVISIONING
+  ACTIVE
+  SUSPENDED
+}
+
+Enum SubscriptionStatus {
+  TRIAL
+  FREE
+  SUB_ACTIVE
+  QUOTA_WARN_80
+  QUOTA_EXHAUSTED
+  EXPIRED
+}
+
+Enum ProductStatus {
+  DRAFT
+  VALIDATING_MEDIA
+  ACTIVE
+  HIDDEN
+  DISCONTINUED
+}
+
+Enum EmbeddingStatus {
+  PENDING_SYNC
+  SYNCED
+  SYNC_FAILED
+}
+
+Enum GarmentCategory {
+  TOP
+  BOTTOM
+  ONE_PIECE
+  OTHER
+}
+
+Enum OrderStatus {
+  PENDING
+  PAID
+  PACKING
+  SHIPPING
+  COMPLETED
+  CANCELLED
+  EXCHANGE_REQUESTED
+  REFUNDED
+}
+
+Enum PaymentStatus {
+  QR_CREATED
+  VERIFYING
+  SUCCEEDED
+  DUPLICATE
+  PARTIAL_MISMATCH
+  LATE_PAYMENT
+  EXPIRED
+}
+
+Enum StockResStatus {
+  RESERVED
+  CONSUMED
+  RELEASED
+}
+
+Enum VtonJobStatus {
+  VALIDATING
+  REJECTED
+  CACHE_HIT
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  TIMEOUT
+  CANCELLED
+}
+
+Enum AiFeatureType {
+  STYLIST
+  EMBED
+  VTON
+}
+
+Enum UserEventType {
+  VIEW_PRODUCT
+  SELECT_VARIANT
+  ASK_AI
+  AR_TRYON
+  AI_TRYON
+  ADD_TO_CART
+  CHECKOUT_ABANDON
+  PURCHASE
+}
+
+Enum UserRole {
+  SUPER_ADMIN
+  TENANT_ADMIN
+  STAFF
+  CUSTOMER
+}
+
+Enum DiscountType {
+  PERCENT
+  FIXED_AMOUNT
+}
+
+Enum InventoryTxType {
+  INITIAL
+  RESTOCK
+  SALE_DEDUCT
+  CANCEL_REFUND
+  EXCHANGE_ADJUST
+  MANUAL_ADJUST
+}
+
+Enum ExchangeStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  COMPLETED
+  REFUNDED
+}
+
+Enum KnowledgeDocStatus {
+  INDEXING
+  READY
+  FAILED
+  DELETED
+}
+
+Enum ConsentType {
+  BEHAVIOR_SESSION
+  AR_CAMERA_LOCAL
+  VTON_PHOTO_TEMP
+}
+
+Enum ConsentAction {
+  GRANTED
+  DENIED
+  REVOKED
+}
+
+Enum ColorFamily {
+  NEUTRAL
+  EARTH
+  COOL
+  WARM
+  PASTEL
+}
+
+Enum FitType {
+  SLIM
+  REGULAR
+  RELAXED
+  OVERSIZE
+}
+
+Table plans {
+  id uuid [pk]
+  code varchar(32) [unique, not null]
+  name varchar(100) [not null]
+  max_products int [not null]
+  max_staff int [not null]
+  max_vton_monthly int [not null]
+  max_gpu_seconds int [not null]
+  max_llm_tokens int [not null]
+  price_vnd_month int [not null]
+  is_active boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table tenants {
+  id uuid [pk]
+  slug varchar(63) [unique, not null]
+  name varchar(150) [not null]
+  status TenantStatus [not null]
+  custom_domain varchar(190) [unique]
+  theme_config jsonb [not null]
+  order_prefix varchar(8) [unique, not null]
+  bank_code varchar(20)
+  bank_account_no varchar(32)
+  bank_account_name varchar(120)
+  webhook_secret_enc text
+  contact_phone varchar(20)
+  contact_email varchar(190)
+  suspended_reason text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table users {
+  id uuid [pk]
+  email varchar(190) [unique, not null]
+  password_hash text [not null]
+  full_name varchar(120) [not null]
+  phone varchar(20)
+  is_super_admin boolean [not null]
+  is_active boolean [not null]
+  last_login_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table tenant_members {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  user_id uuid [not null]
+  role UserRole [not null]
+  permissions jsonb [not null]
+  is_active boolean [not null]
+  joined_at timestamptz [not null]
+}
+
+Table refresh_tokens {
+  id uuid [pk]
+  user_id uuid [not null]
+  token_hash char(64) [unique, not null]
+  user_agent varchar(255)
+  ip_address varchar(64)
+  expires_at timestamptz [not null]
+  revoked_at timestamptz
+  created_at timestamptz [not null]
+}
+
+Table subscriptions {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  plan_id uuid [not null]
+  status SubscriptionStatus [not null]
+  vton_used int [not null]
+  gpu_seconds_used int [not null]
+  llm_tokens_used int [not null]
+  period_start timestamptz [not null]
+  period_end timestamptz [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table audit_logs {
+  id uuid [pk]
+  tenant_id uuid
+  actor_id uuid
+  actor_role varchar(32) [not null]
+  action varchar(80) [not null]
+  entity_type varchar(60) [not null]
+  entity_id text
+  old_value jsonb
+  new_value jsonb
+  reason text
+  created_at timestamptz [not null]
+}
+
+Table consent_logs {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  user_id uuid
+  session_id varchar(64) [not null]
+  consent_type ConsentType [not null]
+  policy_version varchar(16) [not null]
+  action ConsentAction [not null]
+  ip_hash char(64)
+  created_at timestamptz [not null]
+}
+
+Table categories {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  parent_id uuid
+  slug varchar(120) [not null]
+  name varchar(120) [not null]
+  sort_order int [not null]
+  is_active boolean [not null]
+  created_at timestamptz [not null]
+}
+
+Table products {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  category_id uuid [not null]
+  slug varchar(160) [not null]
+  name varchar(200) [not null]
+  description text [not null]
+  garment_category GarmentCategory [not null]
+  color_family ColorFamily [not null]
+  fit_type FitType [not null]
+  status ProductStatus [not null]
+  embedding_status EmbeddingStatus [not null]
+  attributes jsonb [not null]
+  size_chart_json jsonb [not null]
+  is_tryon_ready boolean [not null]
+  search_tsv tsvector
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table product_variants {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  product_id uuid [not null]
+  sku varchar(64) [not null]
+  color_name varchar(60) [not null]
+  color_hex char(7)
+  size varchar(16) [not null]
+  price_vnd int [not null]
+  on_hand_qty int [not null]
+  reserved_qty int [not null]
+  low_stock_threshold int [not null]
+  is_active boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table product_images {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  product_id uuid [not null]
+  storage_path text [not null]
+  is_primary boolean [not null]
+  is_flatlay boolean [not null]
+  is_tryon_ready boolean [not null]
+  laplacian_score float
+  brightness_yv float
+  pose_ok boolean
+  file_size_kb int
+  sort_order int [not null]
+  created_at timestamptz [not null]
+}
+
+Table product_embeddings {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  product_id uuid [unique, not null]
+  clip_embedding vector(512)
+  vn_embedding vector(1024)
+  en_caption text [not null]
+  model_clip varchar(80) [not null]
+  model_vn varchar(80) [not null]
+  updated_at timestamptz [not null]
+}
+
+Table carts {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  user_id uuid
+  session_id varchar(64)
+  updated_at timestamptz [not null]
+  created_at timestamptz [not null]
+}
+
+Table cart_items {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  cart_id uuid [not null]
+  variant_id uuid [not null]
+  qty int [not null]
+  created_at timestamptz [not null]
+}
+
+Table coupons {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  code varchar(32) [not null]
+  description varchar(255) [not null]
+  discount_type DiscountType [not null]
+  discount_value int [not null]
+  max_discount_vnd int
+  min_order_vnd int [not null]
+  max_uses int
+  used_count int [not null]
+  starts_at timestamptz [not null]
+  ends_at timestamptz
+  is_public_for_ai boolean [not null]
+  is_active boolean [not null]
+  created_at timestamptz [not null]
+}
+
+Table orders {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  user_id uuid [not null]
+  coupon_id uuid
+  order_code varchar(32) [not null]
+  payment_ref varchar(32) [unique, not null]
+  status OrderStatus [not null]
+  subtotal_vnd int [not null]
+  discount_vnd int [not null]
+  total_vnd int [not null]
+  shipping_name varchar(120) [not null]
+  shipping_phone varchar(20) [not null]
+  shipping_address text [not null]
+  note text
+  tracking_code varchar(64)
+  expires_at timestamptz [not null]
+  paid_at timestamptz
+  completed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table order_items {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  order_id uuid [not null]
+  variant_id uuid [not null]
+  product_name varchar(200) [not null]
+  sku varchar(64) [not null]
+  color_name varchar(60) [not null]
+  size varchar(16) [not null]
+  unit_price_vnd int [not null]
+  qty int [not null]
+  line_total_vnd int [not null]
+  created_at timestamptz [not null]
+}
+
+Table order_status_histories {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  order_id uuid [not null]
+  from_status OrderStatus
+  to_status OrderStatus [not null]
+  actor_id uuid
+  actor_role varchar(32) [not null]
+  reason text
+  created_at timestamptz [not null]
+}
+
+Table exchange_requests {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  order_id uuid [not null]
+  order_item_id uuid [not null]
+  requested_variant_id uuid [not null]
+  status ExchangeStatus [not null]
+  reason text [not null]
+  reviewed_by uuid
+  reviewed_at timestamptz
+  review_note text
+  created_at timestamptz [not null]
+}
+
+Table stock_reservations {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  order_id uuid [not null]
+  variant_id uuid [not null]
+  qty int [not null]
+  status StockResStatus [not null]
+  expires_at timestamptz [not null]
+  released_at timestamptz
+  created_at timestamptz [not null]
+}
+
+Table inventory_transactions {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  variant_id uuid [not null]
+  order_id uuid
+  tx_type InventoryTxType [not null]
+  delta_qty int [not null]
+  balance_after int [not null]
+  note text
+  created_by uuid
+  created_at timestamptz [not null]
+}
+
+Table payment_transactions {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  order_id uuid
+  sepay_tx_id varchar(64) [unique, not null]
+  payment_ref varchar(32) [not null]
+  amount_vnd int [not null]
+  status PaymentStatus [not null]
+  bank_code varchar(20)
+  transfer_content text
+  raw_payload jsonb [not null]
+  webhook_received_at timestamptz [not null]
+  processed_at timestamptz
+}
+
+Table knowledge_documents {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  file_name varchar(200) [not null]
+  mime_type varchar(80) [not null]
+  storage_path text [not null]
+  page_count int [not null]
+  chunk_count int [not null]
+  status KnowledgeDocStatus [not null]
+  error_message text
+  uploaded_by uuid
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table knowledge_chunks {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  document_id uuid [not null]
+  page_number int [not null]
+  chunk_index int [not null]
+  content text [not null]
+  tsv tsvector
+  embedding vector(1024)
+  created_at timestamptz [not null]
+}
+
+Table chat_sessions {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  user_id uuid
+  anon_session_id varchar(64) [not null]
+  needs_human boolean [not null]
+  context_events jsonb [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table chat_messages {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  session_id uuid [not null]
+  role varchar(16) [not null]
+  content text [not null]
+  tool_calls jsonb
+  citations jsonb
+  groundedness_ok boolean
+  latency_ms int
+  created_at timestamptz [not null]
+}
+
+Table vton_jobs {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  user_id uuid [not null]
+  product_id uuid [not null]
+  source_image_path text
+  result_image_path text
+  input_sha256 char(64) [not null]
+  status VtonJobStatus [not null]
+  is_cache_hit boolean [not null]
+  quota_reserved boolean [not null]
+  quota_refunded boolean [not null]
+  laplacian_score float
+  brightness_yv float
+  compute_ms int
+  vram_peak_mb int
+  error_reason text
+  correlation_id uuid
+  expires_at timestamptz
+  deleted_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table user_events {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  user_id uuid
+  session_id varchar(64) [not null]
+  product_id uuid
+  variant_id uuid
+  event_type UserEventType [not null]
+  weight_default float [not null]
+  source varchar(16) [not null]
+  payload jsonb [not null]
+  occurred_at timestamptz [not null]
+}
+
+Table product_interest_scores {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  product_id uuid [not null]
+  window_end timestamptz [not null]
+  interest_score float [not null]
+  half_life_days int [not null]
+  high_intent_count int [not null]
+  purchase_count int [not null]
+  cvr float [not null]
+  is_conversion_gap boolean [not null]
+  computed_at timestamptz [not null]
+}
+
+Table style_clusters {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  run_id uuid [not null]
+  k_selected int [not null]
+  cluster_index int [not null]
+  label_dynamic varchar(120) [not null]
+  centroid_json jsonb [not null]
+  inertia_j float [not null]
+  silhouette_score float [not null]
+  sample_size int [not null]
+  member_product_ids jsonb [not null]
+  created_at timestamptz [not null]
+}
+
+Table merchant_ai_insights {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  run_id uuid [not null]
+  product_id uuid
+  cluster_id uuid
+  insight_type varchar(48) [not null]
+  title varchar(200) [not null]
+  recommendation text [not null]
+  sample_size int [not null]
+  metrics_json jsonb [not null]
+  is_dismissed boolean [not null]
+  expires_at timestamptz
+  created_at timestamptz [not null]
+}
+
+Table ai_usage_logs {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  user_id uuid
+  feature_type AiFeatureType [not null]
+  model_name varchar(80) [not null]
+  tokens_prompt int
+  tokens_generated int
+  compute_ms int [not null]
+  gpu_seconds float [not null]
+  vram_peak_mb int
+  is_cache_hit boolean [not null]
+  quota_charged boolean [not null]
+  status varchar(24) [not null]
+  error_code varchar(48)
+  correlation_id uuid
+  created_at timestamptz [not null]
+}
+
+TableGroup Cum1_SaaS_RBAC_Audit [color: #18181B] {
+  plans
+  tenants
+  users
+  tenant_members
+  refresh_tokens
+  subscriptions
+  audit_logs
+  consent_logs
+}
+
+TableGroup Cum2_Catalog_Media_Cart [color: #0F766E] {
+  categories
+  products
+  product_variants
+  product_images
+  product_embeddings
+  carts
+  cart_items
+  coupons
+}
+
+TableGroup Cum3_Orders_Inventory_VietQR [color: #1D4ED8] {
+  orders
+  order_items
+  order_status_histories
+  exchange_requests
+  stock_reservations
+  inventory_transactions
+  payment_transactions
+}
+
+TableGroup Cum4_AI_RAG_VTON [color: #7C3AED] {
+  knowledge_documents
+  knowledge_chunks
+  chat_sessions
+  chat_messages
+  vton_jobs
+}
+
+TableGroup Cum5_Behavior_KMeans_Telemetry [color: #B45309] {
+  user_events
+  product_interest_scores
+  style_clusters
+  merchant_ai_insights
+  ai_usage_logs
+}
+
+// --- Quan he nghiep vu chinh (Domain Foreign Keys) ---
+Ref: tenant_members.user_id > users.id
+Ref: refresh_tokens.user_id > users.id
+Ref: subscriptions.plan_id > plans.id
+Ref: audit_logs.actor_id > users.id
+Ref: consent_logs.user_id > users.id
+Ref: categories.parent_id > categories.id
+Ref: products.category_id > categories.id
+Ref: product_variants.product_id > products.id
+Ref: product_images.product_id > products.id
+Ref: product_embeddings.product_id > products.id
+Ref: carts.user_id > users.id
+Ref: cart_items.cart_id > carts.id
+Ref: cart_items.variant_id > product_variants.id
+Ref: orders.user_id > users.id
+Ref: orders.coupon_id > coupons.id
+Ref: order_items.order_id > orders.id
+Ref: order_items.variant_id > product_variants.id
+Ref: order_status_histories.order_id > orders.id
+Ref: exchange_requests.order_id > orders.id
+Ref: exchange_requests.order_item_id > order_items.id
+Ref: exchange_requests.requested_variant_id > product_variants.id
+Ref: stock_reservations.order_id > orders.id
+Ref: stock_reservations.variant_id > product_variants.id
+Ref: inventory_transactions.variant_id > product_variants.id
+Ref: inventory_transactions.order_id > orders.id
+Ref: payment_transactions.order_id > orders.id
+Ref: knowledge_chunks.document_id > knowledge_documents.id
+Ref: chat_sessions.user_id > users.id
+Ref: chat_messages.session_id > chat_sessions.id
+Ref: vton_jobs.user_id > users.id
+Ref: vton_jobs.product_id > products.id
+Ref: user_events.user_id > users.id
+Ref: user_events.product_id > products.id
+Ref: user_events.variant_id > product_variants.id
+Ref: product_interest_scores.product_id > products.id
+Ref: merchant_ai_insights.product_id > products.id
+Ref: merchant_ai_insights.cluster_id > style_clusters.id
+Ref: ai_usage_logs.user_id > users.id
+
+// --- Quan he Multi-tenant (29 bang FORCE RLS -> tenants.id) ---
+// Meo cho bao cao KLTN: Da giu lai cac nhanh chinh tu tenants -> goc moi cum;
+// neu muon ve du 29 day tenant_id, bo dau // o cac dong ben duoi.
+Ref: tenant_members.tenant_id > tenants.id
+Ref: subscriptions.tenant_id > tenants.id
+Ref: audit_logs.tenant_id > tenants.id
+Ref: consent_logs.tenant_id > tenants.id
+Ref: categories.tenant_id > tenants.id
+Ref: products.tenant_id > tenants.id
+// Ref: product_variants.tenant_id > tenants.id
+// Ref: product_images.tenant_id > tenants.id
+// Ref: product_embeddings.tenant_id > tenants.id
+// Ref: carts.tenant_id > tenants.id
+// Ref: cart_items.tenant_id > tenants.id
+// Ref: coupons.tenant_id > tenants.id
+Ref: orders.tenant_id > tenants.id
+// Ref: order_items.tenant_id > tenants.id
+// Ref: order_status_histories.tenant_id > tenants.id
+// Ref: exchange_requests.tenant_id > tenants.id
+// Ref: stock_reservations.tenant_id > tenants.id
+// Ref: inventory_transactions.tenant_id > tenants.id
+// Ref: payment_transactions.tenant_id > tenants.id
+Ref: knowledge_documents.tenant_id > tenants.id
+// Ref: knowledge_chunks.tenant_id > tenants.id
+Ref: chat_sessions.tenant_id > tenants.id
+// Ref: chat_messages.tenant_id > tenants.id
+Ref: vton_jobs.tenant_id > tenants.id
+Ref: user_events.tenant_id > tenants.id
+// Ref: product_interest_scores.tenant_id > tenants.id
+// Ref: style_clusters.tenant_id > tenants.id
+// Ref: merchant_ai_insights.tenant_id > tenants.id
+Ref: ai_usage_logs.tenant_id > tenants.id

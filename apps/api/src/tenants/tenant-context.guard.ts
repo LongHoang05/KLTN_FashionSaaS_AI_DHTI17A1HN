@@ -47,6 +47,13 @@ export class TenantContextGuard implements CanActivate {
       });
     }
 
+    if (tenant.status === 'PROVISIONING') {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Cửa hàng đang chờ quản trị nền tảng xét duyệt kích hoạt',
+      });
+    }
+
     if (request.user && !request.user.isSuperAdmin && request.user.tenantId !== tenant.id) {
       throw new ForbiddenException({
         code: 'FORBIDDEN',

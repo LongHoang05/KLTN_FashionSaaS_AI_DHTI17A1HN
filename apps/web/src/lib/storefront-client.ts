@@ -412,13 +412,13 @@ function getApiBaseUrl(): string {
   return (
     process.env.API_INTERNAL_BASE_URL?.replace(/\/$/, '') ??
     process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, '') ??
-    'http://localhost:4000/api/v1'
+    'http://127.0.0.1:4000/api/v1'
   );
 }
 
 async function fetchJsonWithTimeout<T>(url: string, tenantSlug: string): Promise<T | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1500);
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const res = await fetch(url, {
       headers: { 'X-Tenant-Slug': tenantSlug },

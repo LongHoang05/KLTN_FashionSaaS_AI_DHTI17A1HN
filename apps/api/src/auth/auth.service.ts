@@ -315,6 +315,12 @@ export class AuthService {
         message: 'Cửa hàng hiện đang tạm ngưng hoạt động',
       });
     }
+    if (tenant.status === 'PROVISIONING') {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Cửa hàng đang chờ quản trị nền tảng xét duyệt kích hoạt',
+      });
+    }
     return tenant;
   }
 
