@@ -7,7 +7,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseUUIDPipe,
   Patch,
   Post,
   Req,
@@ -35,6 +34,16 @@ function assertTenantUuid(tenantId: string | undefined): string {
     });
   }
   return tenantId;
+}
+
+function assertUuidParam(value: string, label: string): string {
+  if (!UUID_REGEX.test(value)) {
+    throw new BadRequestException({
+      code: 'VALIDATION_ERROR',
+      message: `Tham số ${label} phải là UUID hợp lệ.`,
+    });
+  }
+  return value;
 }
 
 @ApiTags('Merchant Dashboard')
@@ -115,11 +124,12 @@ export class MerchantCatalogController {
   @ApiHeader({ name: 'X-Tenant-Id', required: true })
   async updateProduct(
     @Headers('x-tenant-id') tenantIdHeader: string | undefined,
-    @Param('id', new ParseUUIDPipe()) productId: string,
+    @Param('id') rawProductId: string,
     @Body() dto: UpdateMerchantProductDto,
     @Req() req: RequestWithCorrelationId,
   ): Promise<ApiSuccessEnvelope<unknown>> {
     const tenantId = assertTenantUuid(tenantIdHeader);
+    const productId = assertUuidParam(rawProductId, 'id');
     const data = await this.catalogService.updateMerchantProduct(tenantId, productId, dto);
     return {
       success: true,
@@ -134,11 +144,12 @@ export class MerchantCatalogController {
   @ApiHeader({ name: 'X-Tenant-Id', required: true })
   async addVariant(
     @Headers('x-tenant-id') tenantIdHeader: string | undefined,
-    @Param('id', new ParseUUIDPipe()) productId: string,
+    @Param('id') rawProductId: string,
     @Body() dto: CreateVariantInputDto,
     @Req() req: RequestWithCorrelationId,
   ): Promise<ApiSuccessEnvelope<unknown>> {
     const tenantId = assertTenantUuid(tenantIdHeader);
+    const productId = assertUuidParam(rawProductId, 'id');
     const data = await this.catalogService.addProductVariant(tenantId, productId, dto);
     return {
       success: true,

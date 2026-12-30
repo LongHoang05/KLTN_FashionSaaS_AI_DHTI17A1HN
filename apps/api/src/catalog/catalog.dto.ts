@@ -8,7 +8,6 @@ import {
   IsNotEmpty,
   IsObject,
   IsString,
-  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -19,6 +18,8 @@ import {
 import { ColorFamily, FitType, GarmentCategory, ProductStatus } from '@prisma/client';
 
 const SLUG_PATTERN = /^[a-z0-9-]+$/;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class ListStorefrontProductsQueryDto {
   @ValidateIf((_, value) => value !== undefined)
@@ -84,7 +85,8 @@ export class CreateCategoryDto {
   slug!: string;
 
   @ValidateIf((_, value) => value !== undefined)
-  @IsUUID()
+  @IsString()
+  @Matches(UUID_PATTERN, { message: 'parentId phải là UUID hợp lệ.' })
   parentId?: string;
 
   @ValidateIf((_, value) => value !== undefined)
@@ -133,7 +135,8 @@ export class CreateVariantInputDto {
 }
 
 export class CreateMerchantProductDto {
-  @IsUUID()
+  @IsString()
+  @Matches(UUID_PATTERN, { message: 'categoryId phải là UUID hợp lệ.' })
   categoryId!: string;
 
   @IsString()
@@ -184,7 +187,8 @@ export class CreateMerchantProductDto {
 
 export class UpdateMerchantProductDto {
   @ValidateIf((_, value) => value !== undefined)
-  @IsUUID()
+  @IsString()
+  @Matches(UUID_PATTERN, { message: 'categoryId phải là UUID hợp lệ.' })
   categoryId?: string;
 
   @ValidateIf((_, value) => value !== undefined)

@@ -8,7 +8,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseUUIDPipe,
   Patch,
   Post,
   Req,
@@ -35,6 +34,16 @@ function requireTenantUuid(tenantId: string | undefined): string {
     });
   }
   return tenantId;
+}
+
+function requireUuidParam(value: string, label: string): string {
+  if (!UUID_REGEX.test(value)) {
+    throw new BadRequestException({
+      code: 'VALIDATION_ERROR',
+      message: `Tham số ${label} phải là UUID hợp lệ.`,
+    });
+  }
+  return value;
 }
 
 @ApiTags('Merchant Dashboard')
@@ -152,10 +161,11 @@ export class MerchantDashboardController {
   @ApiHeader({ name: 'X-Tenant-Id', required: true })
   async deleteKnowledge(
     @Headers('x-tenant-id') tenantIdHeader: string | undefined,
-    @Param('id', new ParseUUIDPipe()) docId: string,
+    @Param('id') rawDocId: string,
     @Req() req: RequestWithCorrelationId,
   ): Promise<ApiSuccessEnvelope<unknown>> {
     const tenantId = requireTenantUuid(tenantIdHeader);
+    const docId = requireUuidParam(rawDocId, 'id');
     const data = await this.dashboardService.deleteKnowledgeDocument(tenantId, docId);
     return {
       success: true,
@@ -185,11 +195,12 @@ export class MerchantDashboardController {
   @ApiHeader({ name: 'X-Tenant-Id', required: true })
   async updateStaff(
     @Headers('x-tenant-id') tenantIdHeader: string | undefined,
-    @Param('memberId', new ParseUUIDPipe()) memberId: string,
+    @Param('memberId') rawMemberId: string,
     @Body() dto: UpdateStaffMemberDto,
     @Req() req: RequestWithCorrelationId,
   ): Promise<ApiSuccessEnvelope<unknown>> {
     const tenantId = requireTenantUuid(tenantIdHeader);
+    const memberId = requireUuidParam(rawMemberId, 'memberId');
     const data = await this.dashboardService.updateStaffMember(tenantId, memberId, dto);
     return {
       success: true,

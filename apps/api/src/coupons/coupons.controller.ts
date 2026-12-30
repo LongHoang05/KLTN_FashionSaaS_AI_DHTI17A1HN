@@ -7,7 +7,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseUUIDPipe,
   Patch,
   Post,
   Req,
@@ -30,6 +29,16 @@ function requireTenantUuid(tenantId: string | undefined): string {
     });
   }
   return tenantId;
+}
+
+function requireUuidParam(value: string, label: string): string {
+  if (!UUID_REGEX.test(value)) {
+    throw new BadRequestException({
+      code: 'VALIDATION_ERROR',
+      message: `Tham số ${label} phải là UUID hợp lệ.`,
+    });
+  }
+  return value;
 }
 
 @ApiTags('Merchant Dashboard')
@@ -76,11 +85,12 @@ export class MerchantCouponsController {
   @ApiHeader({ name: 'X-Tenant-Id', required: true })
   async updateCoupon(
     @Headers('x-tenant-id') tenantIdHeader: string | undefined,
-    @Param('id', new ParseUUIDPipe()) couponId: string,
+    @Param('id') rawCouponId: string,
     @Body() dto: UpdateCouponDto,
     @Req() req: RequestWithCorrelationId,
   ): Promise<ApiSuccessEnvelope<unknown>> {
     const tenantId = requireTenantUuid(tenantIdHeader);
+    const couponId = requireUuidParam(rawCouponId, 'id');
     const data = await this.couponsService.updateMerchantCoupon(tenantId, couponId, dto);
     return {
       success: true,
