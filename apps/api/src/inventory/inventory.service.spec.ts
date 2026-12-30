@@ -1,7 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { InventoryTxType } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaTenantService } from '../common/prisma-tenant.service.js';
+import { AdjustInventoryDto } from './inventory.dto.js';
 import { InventoryService } from './inventory.service.js';
 
 describe('InventoryService', () => {
@@ -83,5 +86,23 @@ describe('InventoryService', () => {
         deltaQty: -3,
       }),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('accepts seeded PostgreSQL UUIDs and rejects malformed variantId in AdjustInventoryDto', async () => {
+    const validDto = plainToInstance(AdjustInventoryDto, {
+      variantId: '60000000-0000-0000-0000-000000000004',
+      txType: InventoryTxType.RESTOCK,
+      deltaQty: 5,
+      note: 'Nhập bổ sung hàng mới',
+    });
+    expect(await validate(validDto)).toHaveLength(0);
+
+    const invalidDto = plainToInstance(AdjustInventoryDto, {
+      variantId: 'not-a-uuid',
+      txType: InventoryTxType.RESTOCK,
+      deltaQty: 5,
+    });
+    const errors = await validate(invalidDto);
+    expect(errors.some((e) => e.property === 'variantId')).toBe(true);
   });
 });

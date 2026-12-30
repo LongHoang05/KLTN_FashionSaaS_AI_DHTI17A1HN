@@ -7,7 +7,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -39,6 +38,16 @@ function requireTenantUuid(tenantId: string | undefined): string {
   return tenantId;
 }
 
+function requireUuidParam(value: string, label: string): string {
+  if (!UUID_REGEX.test(value)) {
+    throw new BadRequestException({
+      code: 'VALIDATION_ERROR',
+      message: `Tham số ${label} phải là UUID hợp lệ.`,
+    });
+  }
+  return value;
+}
+
 @ApiTags('Merchant Dashboard')
 @Controller('merchant')
 export class OrdersController {
@@ -68,11 +77,12 @@ export class OrdersController {
   async updateStatus(
     @Headers('x-tenant-id') tenantIdHeader: string | undefined,
     @Headers('x-actor-id') actorId: string | undefined,
-    @Param('id', new ParseUUIDPipe()) orderId: string,
+    @Param('id') rawOrderId: string,
     @Body() dto: UpdateOrderStatusDto,
     @Req() req: RequestWithCorrelationId,
   ): Promise<ApiSuccessEnvelope<unknown>> {
     const tenantId = requireTenantUuid(tenantIdHeader);
+    const orderId = requireUuidParam(rawOrderId, 'id');
     const data = await this.ordersService.updateOrderStatus(tenantId, orderId, dto, actorId);
     return {
       success: true,
@@ -88,11 +98,12 @@ export class OrdersController {
   async cancelOrder(
     @Headers('x-tenant-id') tenantIdHeader: string | undefined,
     @Headers('x-actor-id') actorId: string | undefined,
-    @Param('id', new ParseUUIDPipe()) orderId: string,
+    @Param('id') rawOrderId: string,
     @Body() dto: CancelOrderDto,
     @Req() req: RequestWithCorrelationId,
   ): Promise<ApiSuccessEnvelope<unknown>> {
     const tenantId = requireTenantUuid(tenantIdHeader);
+    const orderId = requireUuidParam(rawOrderId, 'id');
     const data = await this.ordersService.cancelMerchantOrder(tenantId, orderId, dto, actorId);
     return {
       success: true,
@@ -108,11 +119,12 @@ export class OrdersController {
   async reconcileOrder(
     @Headers('x-tenant-id') tenantIdHeader: string | undefined,
     @Headers('x-actor-id') actorId: string | undefined,
-    @Param('id', new ParseUUIDPipe()) orderId: string,
+    @Param('id') rawOrderId: string,
     @Body() dto: ReconcileOrderDto,
     @Req() req: RequestWithCorrelationId,
   ): Promise<ApiSuccessEnvelope<unknown>> {
     const tenantId = requireTenantUuid(tenantIdHeader);
+    const orderId = requireUuidParam(rawOrderId, 'id');
     const data = await this.ordersService.reconcilePartialMismatch(tenantId, orderId, dto, actorId);
     return {
       success: true,
@@ -127,11 +139,12 @@ export class OrdersController {
   async reviewExchange(
     @Headers('x-tenant-id') tenantIdHeader: string | undefined,
     @Headers('x-actor-id') actorId: string | undefined,
-    @Param('id', new ParseUUIDPipe()) exchangeId: string,
+    @Param('id') rawExchangeId: string,
     @Body() dto: ReviewExchangeRequestDto,
     @Req() req: RequestWithCorrelationId,
   ): Promise<ApiSuccessEnvelope<unknown>> {
     const tenantId = requireTenantUuid(tenantIdHeader);
+    const exchangeId = requireUuidParam(rawExchangeId, 'id');
     const data = await this.ordersService.reviewExchangeRequest(tenantId, exchangeId, dto, actorId);
     return {
       success: true,
