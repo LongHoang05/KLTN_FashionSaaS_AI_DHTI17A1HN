@@ -27,8 +27,8 @@ describe('StoreService', () => {
     const config = await service.getPublicStoreConfig('urban-basic');
 
     expect(config.tenantId).toBe(tenantId);
-    expect(config.preset).toBe('urban-basic');
     expect(config.name).toBe('Urban Basic');
+    expect(config.themeConfig).toEqual({ color_primary: '#1B365D', color_accent: '#0F766E' });
     expect('webhookSecretEnc' in config).toBe(false);
   });
 

@@ -1,43 +1,43 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import Link from 'next/link';
 import { Sparkles } from 'lucide-react';
+import { AiStylistDrawer } from '@/components/ai-stylist';
 import { BehaviorConsentBanner } from '@/components/consent';
-import type { StoreThemePreset } from '@/lib/storefront-types';
 import { MobileBottomNav } from './mobile-bottom-nav';
 import { StorefrontFooter } from './storefront-footer';
 import { StorefrontHeader } from './storefront-header';
+import type { StorefrontCategory } from '@/lib/storefront-types';
 
 export interface StorefrontShellProps {
   tenantSlug: string;
   shopName: string;
-  preset: StoreThemePreset;
   exchangeWindowDays: number;
   shippingPolicyNote: string;
   contactEmail: string | null;
+  categories?: StorefrontCategory[];
   children: ReactNode;
 }
 
 export function StorefrontShell({
   tenantSlug,
   shopName,
-  preset,
   exchangeWindowDays,
   shippingPolicyNote,
   contactEmail,
+  categories,
   children,
 }: StorefrontShellProps) {
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [stylistOpen, setStylistOpen] = useState(false);
 
   return (
     <div className="flex min-h-screen flex-col bg-surface text-foreground">
-      <StorefrontHeader tenantSlug={tenantSlug} shopName={shopName} preset={preset} />
+      <StorefrontHeader tenantSlug={tenantSlug} shopName={shopName} categories={categories} />
       <main className="w-full flex-1">{children}</main>
       <StorefrontFooter
         tenantSlug={tenantSlug}
         shopName={shopName}
-        preset={preset}
         exchangeWindowDays={exchangeWindowDays}
         shippingPolicyNote={shippingPolicyNote}
         contactEmail={contactEmail}
@@ -50,15 +50,25 @@ export function StorefrontShell({
         onCloseForceOpen={() => setPrivacyOpen(false)}
       />
 
-      {/* Bottom-Right Compact AI Stylist Floating Pill (Matches Stitch SCR-03) */}
-      <Link
-        href={`/s/${tenantSlug}/products`}
+      {/* Bottom-Right Floating AI Stylist Trigger (Opens SCR-07 Drawer on every Storefront page) */}
+      <button
+        type="button"
+        onClick={() => setStylistOpen(true)}
         aria-label="Mở AI Stylist"
-        className="fixed bottom-20 right-4 z-30 hidden items-center gap-2 rounded-full border border-border bg-accent px-4 py-2.5 text-sm font-medium text-accent-foreground shadow-xs transition-opacity hover:opacity-95 md:bottom-6 md:right-8 md:inline-flex"
+        className="fixed bottom-16 right-4 z-30 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[6px] border border-border bg-accent px-4 py-2.5 text-sm font-medium text-accent-foreground shadow-md transition-opacity hover:opacity-95 md:bottom-6 md:right-8"
       >
         <Sparkles className="h-4 w-4" aria-hidden="true" />
         <span>AI Stylist</span>
-      </Link>
+      </button>
+
+      <AiStylistDrawer
+        open={stylistOpen}
+        onClose={() => setStylistOpen(false)}
+        tenantSlug={tenantSlug}
+        shopName={shopName}
+        exchangeWindowDays={exchangeWindowDays}
+        shippingPolicyNote={shippingPolicyNote}
+      />
     </div>
   );
 }

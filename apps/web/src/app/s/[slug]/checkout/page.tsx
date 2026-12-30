@@ -1,13 +1,32 @@
+import Link from 'next/link';
+import { CheckoutClient } from '@/components/storefront';
+import { Button, EmptyState } from '@/components/ui';
+import { fetchStoreConfig, fetchStorefrontCatalog } from '@/lib/storefront-client';
+
 interface CheckoutPageProps {
   params: Promise<{ slug: string }>;
 }
 
 export default async function CheckoutPage({ params }: CheckoutPageProps) {
   const { slug } = await params;
-  return (
-    <main className="mx-auto max-w-4xl px-4 py-12">
-      <h1 className="text-2xl font-semibold text-primary">SCR-06: Giỏ hàng &amp; VietQR ({slug})</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Phase 0 skeleton — Owner: Trương Huy Đồng.</p>
-    </main>
-  );
+  const [{ config }, { products }] = await Promise.all([
+    fetchStoreConfig(slug),
+    fetchStorefrontCatalog(slug),
+  ]);
+
+  if (!config) {
+    return (
+      <EmptyState
+        title={`Không tìm thấy cửa hàng "${slug}"`}
+        description="Đường dẫn cửa hàng không tồn tại hoặc chưa được kích hoạt."
+        action={
+          <Link href="/s/urban-basic">
+            <Button variant="primary">Mở cửa hàng mẫu</Button>
+          </Link>
+        }
+      />
+    );
+  }
+
+  return <CheckoutClient store={config} catalogProducts={products} />;
 }

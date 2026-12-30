@@ -6,6 +6,14 @@ function getStorageKey(tenantSlug: string): string {
   return `kltn_cart_${tenantSlug}`;
 }
 
+function writeTenantCart(tenantSlug: string, next: LocalCartItem[]): LocalCartItem[] {
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(getStorageKey(tenantSlug), JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent(CART_EVENT, { detail: { tenantSlug } }));
+  }
+  return next;
+}
+
 export function readTenantCart(tenantSlug: string): LocalCartItem[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -33,12 +41,36 @@ export function addToTenantCart(tenantSlug: string, item: LocalCartItem): LocalC
     next = [...current, { ...item, qty: Math.min(item.maxQty, Math.max(1, item.qty)) }];
   }
 
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem(getStorageKey(tenantSlug), JSON.stringify(next));
-    window.dispatchEvent(new CustomEvent(CART_EVENT, { detail: { tenantSlug } }));
-  }
+  return writeTenantCart(tenantSlug, next);
+}
 
-  return next;
+export function updateTenantCartQty(
+  tenantSlug: string,
+  variantId: string,
+  qty: number,
+): LocalCartItem[] {
+  const current = readTenantCart(tenantSlug);
+  const next = current
+    .map((entry) => {
+      if (entry.variantId !== variantId) return entry;
+      if (qty <= 0) return null;
+      return { ...entry, qty: Math.min(entry.maxQty, Math.max(1, qty)) };
+    })
+    .filter((entry): entry is LocalCartItem => entry !== null);
+
+  return writeTenantCart(tenantSlug, next);
+}
+
+export function removeFromTenantCart(tenantSlug: string, variantId: string): LocalCartItem[] {
+  const current = readTenantCart(tenantSlug);
+  return writeTenantCart(
+    tenantSlug,
+    current.filter((entry) => entry.variantId !== variantId),
+  );
+}
+
+export function clearTenantCart(tenantSlug: string): LocalCartItem[] {
+  return writeTenantCart(tenantSlug, []);
 }
 
 export function getTenantCartCount(tenantSlug: string): number {
