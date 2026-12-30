@@ -6,6 +6,7 @@ import {
   IsHexColor,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsObject,
   IsString,
   Matches,
@@ -78,11 +79,11 @@ export class CreateCategoryDto {
   @MaxLength(120)
   name!: string;
 
+  @ValidateIf((_, value) => value !== undefined && value !== '')
   @IsString()
-  @IsNotEmpty()
   @MaxLength(120)
   @Matches(SLUG_PATTERN, { message: 'slug chỉ được chứa chữ thường, số và dấu gạch ngang.' })
-  slug!: string;
+  slug?: string;
 
   @ValidateIf((_, value) => value !== undefined)
   @IsString()
@@ -97,10 +98,10 @@ export class CreateCategoryDto {
 }
 
 export class CreateVariantInputDto {
+  @ValidateIf((_, value) => value !== undefined && value !== '')
   @IsString()
-  @IsNotEmpty()
   @MaxLength(64)
-  sku!: string;
+  sku?: string;
 
   @IsString()
   @IsNotEmpty()
@@ -144,11 +145,11 @@ export class CreateMerchantProductDto {
   @MaxLength(200)
   name!: string;
 
+  @ValidateIf((_, value) => value !== undefined && value !== '')
   @IsString()
-  @IsNotEmpty()
   @MaxLength(160)
   @Matches(SLUG_PATTERN, { message: 'slug chỉ được chứa chữ thường, số và dấu gạch ngang.' })
-  slug!: string;
+  slug?: string;
 
   @ValidateIf((_, value) => value !== undefined)
   @IsString()
@@ -183,6 +184,32 @@ export class CreateMerchantProductDto {
   @ValidateNested({ each: true })
   @Type(() => CreateVariantInputDto)
   variants?: CreateVariantInputDto[];
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(500)
+  primaryImageUrl?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  primaryImageMetrics?: {
+    laplacianScore?: number;
+    brightnessYv?: number;
+    poseOk?: boolean;
+    fileSizeKb?: number;
+  };
+}
+
+export class UploadCatalogMediaDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2_200_000)
+  dataUrl!: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(180)
+  fileName?: string;
 }
 
 export class UpdateMerchantProductDto {
@@ -196,6 +223,13 @@ export class UpdateMerchantProductDto {
   @IsNotEmpty()
   @MaxLength(200)
   name?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
+  @Matches(SLUG_PATTERN, { message: 'slug chỉ được chứa chữ thường, số và dấu gạch ngang.' })
+  slug?: string;
 
   @ValidateIf((_, value) => value !== undefined)
   @IsString()
@@ -218,10 +252,86 @@ export class UpdateMerchantProductDto {
   status?: ProductStatus;
 
   @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  isTryonReady?: boolean;
+
+  @ValidateIf((_, value) => value !== undefined)
   @IsObject()
   attributes?: Record<string, unknown>;
 
   @ValidateIf((_, value) => value !== undefined)
   @IsObject()
   sizeChartJson?: Record<string, unknown>;
+}
+
+export class UpdateVariantInputDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  sku?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  colorName?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsHexColor()
+  colorHex?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(16)
+  size?: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(1000)
+  priceVnd?: number;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  lowStockThreshold?: number;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class CreateProductImageDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  storagePath!: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  isPrimary?: boolean;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  isFlatlay?: boolean;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  laplacianScore?: number;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(255)
+  brightnessYv?: number;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  poseOk?: boolean;
 }

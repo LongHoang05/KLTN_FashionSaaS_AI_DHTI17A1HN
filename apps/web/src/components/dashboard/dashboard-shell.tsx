@@ -28,12 +28,12 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: 'Tổng quan', href: '/dashboard', icon: LayoutDashboard },
-  { label: 'Phân tích AI', href: '/dashboard/insights', icon: BarChart3, accentIcon: true },
-  { label: 'Sản phẩm', href: '/dashboard/products', icon: Shirt },
+  { label: 'Phân tích AI & K-Means', href: '/dashboard/insights', icon: BarChart3, accentIcon: true },
+  { label: 'Sản phẩm & Media', href: '/dashboard/products', icon: Shirt },
   { label: 'Đơn hàng', href: '/dashboard/orders', icon: ReceiptText },
   { label: 'Mã giảm giá', href: '/dashboard/coupons', icon: Tag },
-  { label: 'Kho & Nhân sự', href: '/dashboard/staff', icon: Package },
-  { label: 'Cài đặt', href: '/dashboard/settings', icon: Settings },
+  { label: 'Kho & Nhân viên', href: '/dashboard/staff', icon: Package },
+  { label: 'Cài đặt giao diện & VietQR', href: '/dashboard/settings', icon: Settings },
 ];
 
 export function DashboardShell({ children }: { children: ReactNode }) {
@@ -44,20 +44,23 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between bg-surface-subtle">
       <div className="flex flex-col gap-6 p-5">
-        {/* Tenant Identity */}
-        <div className="flex items-center justify-between border-b border-border pb-4">
-          <div className="min-w-0 flex flex-col">
+        {/* Tenant Identity (Matches Stitch SCR-11/12/13) */}
+        <div className="flex flex-col gap-1 border-b border-border pb-4">
+          <div className="flex items-center justify-between gap-2">
             <span className="truncate text-base font-semibold text-foreground">
               {session.tenantName}
             </span>
-            <span className="font-mono text-[11px] font-medium text-accent">
-              Gói {session.planCode} · Active
-            </span>
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-full bg-success"
+              aria-label="Đang hoạt động"
+            />
           </div>
-          <span
-            className="h-2.5 w-2.5 shrink-0 rounded-full bg-success"
-            aria-label="Đang hoạt động"
-          />
+          <span className="truncate font-mono text-xs text-muted-foreground">
+            /s/{session.tenantSlug}
+          </span>
+          <span className="font-mono text-[11px] font-medium text-accent">
+            Gói {session.planCode} · Active
+          </span>
         </div>
 
         {/* Navigation Links (7 Merchant Screens SCR-11..17) */}

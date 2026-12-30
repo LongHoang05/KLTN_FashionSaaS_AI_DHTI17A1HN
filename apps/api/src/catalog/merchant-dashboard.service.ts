@@ -46,7 +46,16 @@ export class MerchantDashboardService {
           }),
           tx.product.count(),
           tx.productVariant.findMany({
-            select: { onHandQty: true, reservedQty: true, lowStockThreshold: true },
+            where: { isActive: true },
+            select: {
+              id: true,
+              sku: true,
+              size: true,
+              onHandQty: true,
+              reservedQty: true,
+              lowStockThreshold: true,
+              product: { select: { name: true } },
+            },
           }),
         ]);
 
@@ -63,11 +72,13 @@ export class MerchantDashboardService {
         OrderStatus.SHIPPING,
         OrderStatus.COMPLETED,
       ]);
-      const revenueVnd = orders
-        .filter((o) => paidStatuses.has(o.status))
-        .reduce((sum, o) => sum + o.totalVnd, 0);
+      const paidOrders = orders.filter((o) => paidStatuses.has(o.status));
+      const revenueVnd = paidOrders.reduce((sum, o) => sum + o.totalVnd, 0);
       const completedOrders = orders.filter((o) => o.status === OrderStatus.COMPLETED).length;
       const pendingOrders = orders.filter((o) => o.status === OrderStatus.PENDING).length;
+      const pendingFulfillmentCount = orders.filter(
+        (o) => o.status === OrderStatus.PAID || o.status === OrderStatus.PACKING,
+      ).length;
 
       const eventCounts = new Map<UserEventType, number>();
       for (const row of events) {
@@ -75,11 +86,12 @@ export class MerchantDashboardService {
       }
 
       const views = eventCounts.get(UserEventType.VIEW_PRODUCT) ?? 0;
+      const chatStylist = eventCounts.get(UserEventType.ASK_AI) ?? 0;
       const tryonEvents =
         (eventCounts.get(UserEventType.AR_TRYON) ?? 0) +
         (eventCounts.get(UserEventType.AI_TRYON) ?? 0);
       const addToCart = eventCounts.get(UserEventType.ADD_TO_CART) ?? 0;
-      const purchases = eventCounts.get(UserEventType.PURCHASE) ?? completedOrders;
+      const purchases = eventCounts.get(UserEventType.PURCHASE) ?? paidOrders.length;
 
       const maxVton = subscription?.plan.maxVtonMonthly ?? 20;
       const vtonUsed = subscription?.vtonUsed ?? 0;
@@ -90,9 +102,34 @@ export class MerchantDashboardService {
       const llmPct =
         maxLlmTokens > 0 ? Math.min(100, Math.round((llmUsed / maxLlmTokens) * 100)) : 0;
 
-      const lowStockCount = lowStockVariants.filter(
-        (v) => Math.max(0, v.onHandQty - v.reservedQty) <= v.lowStockThreshold,
-      ).length;
+      const lowStockItems = lowStockVariants
+        .map((v) => ({
+          variantId: v.id,
+          sku: v.sku,
+          productName: v.product.name,
+          size: v.size,
+          availableQty: Math.max(0, v.onHandQty - v.reservedQty),
+          lowStockThreshold: v.lowStockThreshold,
+        }))
+        .filter((v) => v.availableQty <= v.lowStockThreshold)
+        .sort((a, b) => a.availableQty - b.availableQty);
+
+      const nowMs = Date.now();
+      const weekMs = 7 * 24 * 60 * 60 * 1000;
+      const weeklySeries = [0, 1, 2, 3].map((idx) => {
+        const weeksAgo = 3 - idx;
+        const start = nowMs - (weeksAgo + 1) * weekMs;
+        const end = nowMs - weeksAgo * weekMs;
+        const bucketOrders = paidOrders.filter((o) => {
+          const t = o.createdAt.getTime();
+          return t >= start && t <= end;
+        });
+        return {
+          label: `Tuần ${idx + 1}`,
+          revenueVnd: bucketOrders.reduce((sum, o) => sum + o.totalVnd, 0),
+          orderCount: bucketOrders.length,
+        };
+      });
 
       return {
         tenant,
@@ -104,10 +141,12 @@ export class MerchantDashboardService {
         kpi: {
           revenueVnd,
           totalOrders: orders.length,
+          paidOrders: paidOrders.length,
           completedOrders,
           pendingOrders,
+          pendingFulfillmentCount,
           productCount,
-          lowStockCount,
+          lowStockCount: lowStockItems.length,
           aiTryonConversionPct:
             tryonEvents > 0 ? Number(((purchases / tryonEvents) * 100).toFixed(1)) : 0,
         },
@@ -127,10 +166,13 @@ export class MerchantDashboardService {
         },
         funnel: {
           views,
+          chatStylist,
           tryon: tryonEvents,
           addToCart,
           purchases,
         },
+        weeklySeries,
+        lowStockItems: lowStockItems.slice(0, 6),
         recentOrders: orders.slice(0, 8).map((o) => ({
           id: o.id,
           orderCode: o.orderCode,

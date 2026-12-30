@@ -193,4 +193,107 @@ describe('CatalogService', () => {
       }),
     ).rejects.toThrow(BadRequestException);
   });
+
+  it('hard-deletes unreferenced product and archives product already linked to orders', async () => {
+    const productDelete = vi.fn().mockResolvedValue({ id: 'p-free' });
+    const productUpdate = vi.fn().mockResolvedValue({ id: 'p-used', status: 'DISCONTINUED' });
+    const variantUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+
+    const runInTenantFree = vi.fn(async (_tid: string, fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        product: {
+          findUnique: vi.fn().mockResolvedValue({ id: 'p-free', name: 'Áo mới', variants: [{ id: 'v-1' }] }),
+          delete: productDelete,
+        },
+        orderItem: { count: vi.fn().mockResolvedValue(0) },
+        stockReservation: { count: vi.fn().mockResolvedValue(0) },
+        inventoryTransaction: { count: vi.fn().mockResolvedValue(0) },
+        exchangeRequest: { count: vi.fn().mockResolvedValue(0) },
+      }),
+    );
+
+    const serviceFree = new CatalogService(
+      { runInTenant: runInTenantFree } as unknown as PrismaTenantService,
+      makeStoreService(),
+    );
+    const freeRes = await serviceFree.deleteMerchantProduct(tenantId, 'p-free');
+    expect(freeRes.mode).toBe('DELETED');
+    expect(productDelete).toHaveBeenCalledWith({ where: { id: 'p-free' } });
+
+    const runInTenantUsed = vi.fn(async (_tid: string, fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        product: {
+          findUnique: vi.fn().mockResolvedValue({ id: 'p-used', name: 'Áo đã bán', variants: [{ id: 'v-2' }] }),
+          update: productUpdate,
+        },
+        productVariant: { updateMany: variantUpdateMany },
+        orderItem: { count: vi.fn().mockResolvedValue(2) },
+        stockReservation: { count: vi.fn().mockResolvedValue(0) },
+        inventoryTransaction: { count: vi.fn().mockResolvedValue(0) },
+        exchangeRequest: { count: vi.fn().mockResolvedValue(0) },
+      }),
+    );
+
+    const serviceUsed = new CatalogService(
+      { runInTenant: runInTenantUsed } as unknown as PrismaTenantService,
+      makeStoreService(),
+    );
+    const usedRes = await serviceUsed.deleteMerchantProduct(tenantId, 'p-used');
+    expect(usedRes.mode).toBe('ARCHIVED');
+    expect(productUpdate).toHaveBeenCalledTimes(1);
+    expect(variantUpdateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('auto-generates unique product slug with numeric suffix when slug is omitted', async () => {
+    const findUnique = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 'existing-1' })
+      .mockResolvedValueOnce(null);
+    const productCreate = vi.fn().mockImplementation(async ({ data }: { data: { slug: string } }) => ({
+      id: 'new-prod-id',
+      slug: data.slug,
+      name: 'Mũ len con chó',
+      category: { id: 'cat-1', slug: 'phu-kien', name: 'Phụ kiện' },
+      variants: [],
+      images: [],
+    }));
+
+    const runInTenant = vi.fn(async (_tid: string, fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        category: { findUnique: vi.fn().mockResolvedValue({ id: 'cat-1' }) },
+        tenant: { findUnique: vi.fn().mockResolvedValue({ orderPrefix: 'UB-' }) },
+        product: { findUnique, create: productCreate },
+        productVariant: { findUnique: vi.fn().mockResolvedValue(null) },
+      }),
+    );
+
+    const service = new CatalogService(
+      { runInTenant } as unknown as PrismaTenantService,
+      makeStoreService(),
+    );
+
+    const created = await service.createMerchantProduct(tenantId, {
+      categoryId: '40000000-0000-0000-0000-000000000001',
+      name: 'Mũ len con chó',
+      variants: [
+        { colorName: 'Trắng', size: 'M', priceVnd: 199000, onHandQty: 10 },
+        { colorName: 'Trắng', size: 'L', priceVnd: 199000, onHandQty: 8 },
+      ],
+    });
+
+    expect(created.slug).toBe('mu-len-con-cho-2');
+    expect(productCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          slug: 'mu-len-con-cho-2',
+          variants: {
+            create: expect.arrayContaining([
+              expect.objectContaining({ sku: 'UB-MLCC-TRANG-M' }),
+              expect.objectContaining({ sku: 'UB-MLCC-TRANG-L' }),
+            ]),
+          },
+        }),
+      }),
+    );
+  });
 });
