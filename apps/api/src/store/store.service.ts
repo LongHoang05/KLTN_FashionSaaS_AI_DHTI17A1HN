@@ -24,7 +24,6 @@ export interface PublicStoreConfig {
   tenantId: string;
   slug: string;
   name: string;
-  preset: 'urban-basic' | 'street-vibe';
   themeConfig: Record<string, unknown>;
   contactPhone: string | null;
   contactEmail: string | null;
@@ -95,16 +94,11 @@ export class StoreService {
 
   async getPublicStoreConfig(slug: string | undefined): Promise<PublicStoreConfig> {
     const tenant = await this.resolveActiveTenantBySlug(slug);
-    const preset: 'urban-basic' | 'street-vibe' =
-      tenant.themeConfig.preset === 'street-vibe' || tenant.slug === 'street-vibe'
-        ? 'street-vibe'
-        : 'urban-basic';
 
     return {
       tenantId: tenant.id,
       slug: tenant.slug,
       name: tenant.name,
-      preset,
       themeConfig: tenant.themeConfig,
       contactPhone: tenant.contactPhone,
       contactEmail: tenant.contactEmail,
@@ -183,16 +177,11 @@ export class StoreService {
         typeof updated.themeConfig === 'object' && updated.themeConfig !== null
           ? (updated.themeConfig as Record<string, unknown>)
           : {};
-      const preset: 'urban-basic' | 'street-vibe' =
-        themeRecord.preset === 'street-vibe' || updated.slug === 'street-vibe'
-          ? 'street-vibe'
-          : 'urban-basic';
 
       return {
         tenantId: updated.id,
         slug: updated.slug,
         name: updated.name,
-        preset,
         themeConfig: themeRecord,
         contactPhone: updated.contactPhone,
         contactEmail: updated.contactEmail,

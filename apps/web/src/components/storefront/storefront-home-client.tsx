@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Box, RefreshCcw, Sparkles } from 'lucide-react';
@@ -12,12 +13,12 @@ import {
   ErrorFallbackState,
   ProductGridSkeleton,
 } from '@/components/ui';
+import { isProductArReady, supportsVirtualTryOn } from '@/lib/format';
 import type {
   StoreConfig,
   StorefrontCategory,
   StorefrontProductSummary,
 } from '@/lib/storefront-types';
-import { ProductArtwork } from './product-artwork';
 import { ProductCard } from './product-card';
 
 export interface StorefrontHomeClientProps {
@@ -40,15 +41,16 @@ export function StorefrontHomeClient({
   const [onlyArReady, setOnlyArReady] = useState(false);
   const [arConsentOpen, setArConsentOpen] = useState(false);
 
-  const isStreet = store.preset === 'street-vibe';
-
   const filteredProducts = useMemo(() => {
     return products.filter((item) => {
       if (selectedCategory !== 'all' && item.category.slug !== selectedCategory) {
         return false;
       }
-      if (onlyArReady && !item.arReady) {
-        return false;
+      if (onlyArReady) {
+        const canTryOn = supportsVirtualTryOn(item);
+        if (!canTryOn || !isProductArReady(item.arReady, item.garmentCategory, canTryOn)) {
+          return false;
+        }
       }
       return true;
     });
@@ -56,7 +58,7 @@ export function StorefrontHomeClient({
 
   if (previewState === 'suspended') {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-8">
+      <div className="mx-auto max-w-[1280px] px-4 py-12 sm:px-6 lg:px-8">
         <AuthQuotaGuardBanner
           tone="danger"
           title="Cửa hàng đang tạm ngừng hoạt động (TENANT_SUSPENDED)"
@@ -73,26 +75,26 @@ export function StorefrontHomeClient({
     );
   }
 
-  const heroEyebrow = isStreet ? 'DROP 04 · STREET VIBE' : 'BST THU ĐÔNG · URBAN BASIC';
-  const heroTitle =
-    store.themeConfig.hero_title ??
-    (isStreet ? 'Phom rộng. Đậm chất phố.' : 'Tối giản cho ngày làm việc.');
+  const heroTitle = store.themeConfig.hero_title ?? 'Tối giản cho mỗi ngày.';
   const heroSubtitle =
     store.themeConfig.hero_subtitle ??
-    (isStreet
-      ? 'Cotton nỉ 420gsm định hình phom boxy kết hợp túi hộp đa năng — cùng kiến trúc đa gian hàng, thay đổi toàn bộ diện mạo qua Theme Engine.'
-      : 'Chất liệu linen và len pha thoáng nhẹ, phom dáng chuẩn mực cho nhịp sống công sở hiện đại.');
-  const heroCtaLabel =
-    store.themeConfig.hero_cta_label ?? (isStreet ? 'Khám phá Drop mới' : 'Khám phá BST mới');
+    'Trang phục thiết yếu từ linen, cotton và phụ kiện tinh giản — hỗ trợ tìm kiếm kép, AI Stylist và thử đồ AR/VTON cho danh mục quần áo.';
+  const heroCtaLabel = store.themeConfig.hero_cta_label ?? 'Khám phá bộ sưu tập';
+  const heroImageUrl =
+    store.themeConfig.banner_url?.startsWith('/') ||
+    store.themeConfig.banner_url?.startsWith('http')
+      ? store.themeConfig.banner_url
+      : '/images/storefront/hero-editorial.jpg';
 
-  const leadTopProduct = products.find((p) => p.garmentCategory === 'TOP') ?? products[0];
-  const leadBottomProduct = products.find((p) => p.garmentCategory === 'BOTTOM') ?? products[1];
+  const leadTopProduct = products.find(
+    (p) => supportsVirtualTryOn(p) && isProductArReady(p.arReady, p.garmentCategory, true),
+  );
+  const leadAccessoryProduct = products.find((p) => !supportsVirtualTryOn(p));
 
   return (
     <div className="flex flex-col">
-      {/* Error / Fallback State (explicitly triggered on ?state=error) */}
       {previewState === 'error' ? (
-        <div className="mx-auto w-full max-w-7xl px-4 pt-6 sm:px-8">
+        <div className="mx-auto w-full max-w-[1280px] px-4 pt-6 sm:px-6 lg:px-8">
           <ErrorFallbackState
             code="API_UNAVAILABLE"
             title="Không thể kết nối máy chủ danh mục"
@@ -107,28 +109,15 @@ export function StorefrontHomeClient({
         </div>
       ) : null}
 
-      {/* Full-bleed ~540px Editorial Hero (Matches Stitch SCR-03 & SCR-03B) */}
-      <section className="relative w-full overflow-hidden border-b border-border bg-surface-subtle">
-        <div className="mx-auto grid min-h-[460px] max-w-7xl grid-cols-12 items-center gap-8 px-4 py-12 sm:min-h-[540px] sm:px-8 lg:py-16">
-          {/* Left Editorial Typography Column */}
+      {/* Minimalist Editorial Hero (Single Neutral Base Theme) */}
+      <section className="w-full border-b border-border bg-surface-subtle">
+        <div className="mx-auto grid max-w-[1280px] grid-cols-12 items-center gap-8 px-4 py-12 sm:px-6 lg:gap-12 lg:px-8 lg:py-16">
           <div className="col-span-12 flex flex-col gap-5 lg:col-span-6">
-            {isStreet ? (
-              <p className="w-fit rounded-sm bg-accent px-2.5 py-1 font-mono text-xs uppercase tracking-widest text-accent-foreground">
-                {heroEyebrow}
-              </p>
-            ) : (
-              <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-                {heroEyebrow}
-              </p>
-            )}
+            <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+              {store.name} · BỘ SƯU TẬP MỚI
+            </p>
 
-            <h1
-              className={
-                isStreet
-                  ? 'font-display text-3xl font-bold uppercase leading-tight tracking-tight text-foreground sm:text-5xl'
-                  : 'font-display text-3xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl'
-              }
-            >
+            <h1 className="font-display text-[40px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[52px]">
               {heroTitle}
             </h1>
 
@@ -136,10 +125,10 @@ export function StorefrontHomeClient({
               {heroSubtitle}
             </p>
 
-            {/* Max 1 Primary CTA + Tertiary AR Link */}
+            {/* Max 1 Filled Primary CTA + Secondary AR Link */}
             <div className="flex flex-wrap items-center gap-5 pt-2">
               <a href="#catalog-grid">
-                <Button variant={isStreet ? 'accent' : 'primary'} size="md" className="px-6">
+                <Button variant="primary" size="md" className="min-h-11 px-6">
                   {heroCtaLabel}
                 </Button>
               </a>
@@ -147,95 +136,91 @@ export function StorefrontHomeClient({
               <button
                 type="button"
                 onClick={() => setArConsentOpen(true)}
-                className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 px-2 text-sm font-medium underline underline-offset-4 transition-opacity hover:opacity-80 ${
-                  isStreet ? 'text-foreground' : 'text-accent'
-                }`}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 px-2 text-sm font-medium text-accent underline underline-offset-4 transition-opacity hover:opacity-80"
               >
                 <Box className="h-4 w-4" aria-hidden="true" />
-                <span>Thử đồ AR ngay</span>
+                <span>Thử đồ AR (quần áo)</span>
               </button>
             </div>
           </div>
 
-          {/* Right Lookbook Diptych Showcase */}
-          <div className="col-span-12 grid grid-cols-2 gap-4 lg:col-span-6">
-            <Link
-              href={
-                leadTopProduct
-                  ? `/s/${store.slug}/products/${leadTopProduct.slug}`
-                  : `/s/${store.slug}`
-              }
-              className="group relative aspect-[3/4] overflow-hidden rounded-md border border-border bg-surface"
-            >
-              <ProductArtwork
-                name={leadTopProduct?.name ?? 'Lookbook Top'}
-                garmentCategory="TOP"
-                imageSrc={leadTopProduct?.primaryImage}
-                colorHex={leadTopProduct?.colors[0]?.hex ?? (isStreet ? '#18181B' : '#F5F2EB')}
-                subCategory={isStreet ? 'hoodie' : 'so_mi'}
+          <div className="col-span-12 grid grid-cols-12 gap-4 lg:col-span-6">
+            <div className="relative col-span-8 aspect-[3/4] overflow-hidden rounded-[8px] border border-border bg-surface">
+              <Image
+                src={heroImageUrl}
+                alt={`Lookbook ${store.name}`}
+                fill
                 priority
-                className="transition-transform duration-300 group-hover:scale-[1.02]"
+                sizes="(max-width: 1024px) 66vw, 33vw"
+                className="object-cover object-center"
               />
-              <span className="absolute left-3 top-3 rounded-sm bg-accent px-2 py-0.5 font-mono text-xs text-accent-foreground">
-                AR
-              </span>
-              <div className="absolute inset-x-0 bottom-0 border-t border-border/70 bg-surface/90 px-3 py-2 backdrop-blur-xs">
-                <p className="truncate text-xs font-medium text-foreground">
-                  {leadTopProduct?.name ?? 'Lookbook 01'}
-                </p>
-              </div>
-            </Link>
+            </div>
 
-            <Link
-              href={
-                leadBottomProduct
-                  ? `/s/${store.slug}/products/${leadBottomProduct.slug}`
-                  : `/s/${store.slug}`
-              }
-              className="group relative mt-6 aspect-[3/4] overflow-hidden rounded-md border border-border bg-surface sm:mt-8"
-            >
-              <ProductArtwork
-                name={leadBottomProduct?.name ?? 'Lookbook Bottom'}
-                garmentCategory="BOTTOM"
-                imageSrc={leadBottomProduct?.primaryImage}
-                colorHex={leadBottomProduct?.colors[0]?.hex ?? (isStreet ? '#1A202C' : '#D6C4A8')}
-                className="transition-transform duration-300 group-hover:scale-[1.02]"
-              />
-              <div className="absolute inset-x-0 bottom-0 border-t border-border/70 bg-surface/90 px-3 py-2 backdrop-blur-xs">
-                <p className="truncate text-xs font-medium text-foreground">
-                  {leadBottomProduct?.name ?? 'Lookbook 02'}
-                </p>
-              </div>
-            </Link>
+            <div className="col-span-4 flex flex-col gap-4">
+              <Link
+                href={
+                  leadTopProduct
+                    ? `/s/${store.slug}/products/${leadTopProduct.slug}`
+                    : `/s/${store.slug}/products?category=ao`
+                }
+                className="group relative flex-1 overflow-hidden rounded-[6px] border border-border bg-surface"
+              >
+                <Image
+                  src={leadTopProduct?.primaryImage ?? '/images/storefront/product-linen-shirt.jpg'}
+                  alt={leadTopProduct?.name ?? 'Áo sơ mi Linen'}
+                  fill
+                  sizes="(max-width: 1024px) 33vw, 18vw"
+                  className="object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+                <span className="absolute left-2 top-2 rounded-[4px] bg-accent px-1.5 py-0.5 font-mono text-[11px] text-accent-foreground">
+                  AR
+                </span>
+              </Link>
+
+              <Link
+                href={
+                  leadAccessoryProduct
+                    ? `/s/${store.slug}/products/${leadAccessoryProduct.slug}`
+                    : `/s/${store.slug}/products?category=trang-suc-dong-ho`
+                }
+                className="group relative flex-1 overflow-hidden rounded-[6px] border border-border bg-surface"
+              >
+                <Image
+                  src={
+                    leadAccessoryProduct?.primaryImage ??
+                    '/images/storefront/product-watch-jewelry.jpg'
+                  }
+                  alt={leadAccessoryProduct?.name ?? 'Phụ kiện tối giản'}
+                  fill
+                  sizes="(max-width: 1024px) 33vw, 18vw"
+                  className="object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+              </Link>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 4-Column Editorial Lookbook Grid ("Mới về" / "Drop mới") */}
-      <section id="catalog-grid" className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-8 sm:py-16">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      {/* 05-Category Multi-Department Catalog Grid */}
+      <section
+        id="catalog-grid"
+        className="mx-auto w-full max-w-[1280px] px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
+      >
+        <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="space-y-1">
-            <h2
-              className={
-                isStreet
-                  ? 'font-display text-2xl font-bold uppercase tracking-tight text-foreground'
-                  : 'font-display text-2xl font-semibold tracking-tight text-foreground'
-              }
-            >
-              {isStreet ? 'Drop mới' : 'Mới về'}
+            <h2 className="font-display text-2xl font-semibold tracking-[-0.015em] text-foreground sm:text-[28px]">
+              Danh mục sản phẩm
             </h2>
-            <p className="font-mono text-xs text-muted-foreground">
-              {isStreet
-                ? 'TENANT THEME: STREET-VIBE-DARK'
-                : dataSource === 'api'
-                  ? 'ĐỒNG BỘ TRỰC TIẾP TỪ POSTGRESQL RLS'
-                  : 'TENANT THEME: URBAN-BASIC-LIGHT'}
+            <p className="text-xs text-muted-foreground">
+              {dataSource === 'api'
+                ? 'Đồng bộ trực tiếp từ cơ sở dữ liệu cửa hàng'
+                : '05 ngành hàng thời trang · AR & VTON chỉ hiển thị cho sản phẩm quần áo'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Bộ lọc nhanh">
             <Button
-              variant={selectedCategory === 'all' ? 'accent' : 'outline'}
+              variant={selectedCategory === 'all' ? 'primary' : 'outline'}
               size="sm"
               onClick={() => setSelectedCategory('all')}
               className="rounded-full"
@@ -245,7 +230,7 @@ export function StorefrontHomeClient({
             {categories.map((cat) => (
               <Button
                 key={cat.id}
-                variant={selectedCategory === cat.slug ? 'accent' : 'outline'}
+                variant={selectedCategory === cat.slug ? 'primary' : 'outline'}
                 size="sm"
                 onClick={() => setSelectedCategory(cat.slug)}
                 className="rounded-full"
@@ -259,20 +244,20 @@ export function StorefrontHomeClient({
               onClick={() => setOnlyArReady((prev) => !prev)}
               className="rounded-full"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Chỉ mẫu có AR</span>
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Hỗ trợ AR</span>
             </Button>
             <Link
               href={`/s/${store.slug}/products`}
-              className="ml-1 hidden text-sm text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground lg:inline-block"
+              className="ml-1 hidden text-sm text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground sm:inline-block"
             >
-              Xem tất cả
+              Tìm kiếm kép
             </Link>
           </div>
         </div>
 
         {previewState === 'loading' ? (
-          <ProductGridSkeleton count={4} />
+          <ProductGridSkeleton count={8} />
         ) : previewState === 'empty' || filteredProducts.length === 0 ? (
           <EmptyState
             title="Chưa tìm thấy sản phẩm phù hợp"
@@ -298,56 +283,41 @@ export function StorefrontHomeClient({
         )}
       </section>
 
-      {/* 2-Column Editorial "Gợi ý phối đồ bằng AI" Showcase (Matches Stitch SCR-03) */}
+      {/* AI Stylist Editorial Section */}
       <section id="phoi-do" className="border-t border-border bg-surface-subtle">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 py-14 sm:px-8 lg:grid-cols-12 lg:gap-12 lg:py-16">
+        <div className="mx-auto grid max-w-[1280px] grid-cols-1 items-center gap-8 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-16">
           <div className="lg:col-span-6">
-            <div className="grid aspect-[4/3] w-full grid-cols-2 gap-3 overflow-hidden rounded-lg border border-border bg-surface p-4">
-              <div className="relative overflow-hidden rounded-sm border border-border/70">
-                <ProductArtwork
-                  name="Áo gợi ý phối đồ AI"
-                  garmentCategory="TOP"
-                  imageSrc={leadTopProduct?.primaryImage}
-                  colorHex={leadTopProduct?.colors[0]?.hex ?? (isStreet ? '#18181B' : '#F5F2EB')}
-                  subCategory={isStreet ? 'hoodie' : 'so_mi'}
-                />
-                <span className="absolute bottom-2 left-2 rounded-sm bg-surface/90 px-2 py-0.5 font-mono text-[11px] text-foreground">
-                  TOP · 96% match
-                </span>
-              </div>
-              <div className="relative overflow-hidden rounded-sm border border-border/70">
-                <ProductArtwork
-                  name="Quần gợi ý phối đồ AI"
-                  garmentCategory="BOTTOM"
-                  imageSrc={leadBottomProduct?.primaryImage}
-                  colorHex={leadBottomProduct?.colors[0]?.hex ?? (isStreet ? '#1A202C' : '#D6C4A8')}
-                />
-                <span className="absolute bottom-2 left-2 rounded-sm bg-surface/90 px-2 py-0.5 font-mono text-[11px] text-foreground">
-                  BOTTOM · Còn tồn
-                </span>
-              </div>
+            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[8px] border border-border bg-surface">
+              <Image
+                src="/images/storefront/ai-outfit-lookbook.jpg"
+                alt="Gợi ý phối đồ trọn bộ bằng AI Stylist"
+                fill
+                sizes="(max-width: 1024px) 100vw, 50vw"
+                className="object-cover object-center"
+              />
             </div>
           </div>
 
           <div className="flex flex-col items-start gap-5 lg:col-span-6 lg:pl-4">
-            <span className="inline-flex items-center gap-1.5 rounded-sm bg-accent px-2.5 py-1 font-mono text-xs text-accent-foreground">
+            <span className="inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-2.5 py-1 font-mono text-xs text-accent-foreground">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               <span>AI STYLIST</span>
             </span>
 
             <h2 className="font-display text-2xl font-semibold leading-snug text-foreground sm:text-3xl">
-              Gợi ý phối đồ bằng AI
+              Gợi ý phối đồ trọn bộ bằng AI
             </h2>
 
             <p className="max-w-prose text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Mô tả dịp mặc, ngân sách hoặc phong cách mong muốn — trợ lý AI tự động đối chiếu tồn
-              kho thực tế và đề xuất set đồ hoàn chỉnh kèm chính sách đổi size minh bạch.
+              Mô tả dịp mặc, ngân sách hoặc tìm kiếm bằng hình ảnh (FashionCLIP) — trợ lý AI tự
+              động đối chiếu tồn kho thực tế và gợi ý set đồ gồm quần áo, giày dép, túi xách, đồng
+              hồ &amp; trang sức kèm trích dẫn chính sách đổi size minh bạch.
             </p>
 
             <Link href={`/s/${store.slug}/products`}>
-              <Button variant="accent" size="md" className="px-5">
+              <Button variant="accent" size="md" className="min-h-11 px-5">
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
-                <span>Mở AI Stylist</span>
+                <span>Mở AI Stylist &amp; Tìm kiếm kép</span>
               </Button>
             </Link>
           </div>

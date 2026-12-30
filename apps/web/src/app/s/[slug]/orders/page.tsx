@@ -1,13 +1,29 @@
-interface CustomerOrdersPageProps {
+import Link from 'next/link';
+import { OrdersClient } from '@/components/storefront';
+import { Button, EmptyState } from '@/components/ui';
+import { fetchStoreConfig } from '@/lib/storefront-client';
+
+interface OrdersPageProps {
   params: Promise<{ slug: string }>;
 }
 
-export default async function CustomerOrdersPage({ params }: CustomerOrdersPageProps) {
+export default async function OrdersPage({ params }: OrdersPageProps) {
   const { slug } = await params;
-  return (
-    <main className="mx-auto max-w-4xl px-4 py-12">
-      <h1 className="text-2xl font-semibold text-primary">SCR-08: Theo dõi đơn &amp; Đổi size ({slug})</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Phase 0 skeleton — Owner: Trương Huy Đồng.</p>
-    </main>
-  );
+  const { config } = await fetchStoreConfig(slug);
+
+  if (!config) {
+    return (
+      <EmptyState
+        title={`Không tìm thấy cửa hàng "${slug}"`}
+        description="Đường dẫn cửa hàng không tồn tại hoặc chưa được kích hoạt."
+        action={
+          <Link href="/s/urban-basic">
+            <Button variant="primary">Mở cửa hàng mẫu</Button>
+          </Link>
+        }
+      />
+    );
+  }
+
+  return <OrdersClient store={config} />;
 }

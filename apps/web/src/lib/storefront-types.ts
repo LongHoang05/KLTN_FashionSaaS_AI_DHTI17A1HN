@@ -1,14 +1,14 @@
-export type StoreThemePreset = 'urban-basic' | 'street-vibe';
-
 export type ConsentTypeValue = 'BEHAVIOR_SESSION' | 'AR_CAMERA_LOCAL' | 'VTON_PHOTO_TEMP';
 export type ConsentActionValue = 'GRANTED' | 'DENIED' | 'REVOKED';
 
 export interface StoreThemeConfig {
-  preset?: StoreThemePreset;
   color_primary?: string;
   color_accent?: string;
   color_surface?: string;
   font_family?: string;
+  logo_url?: string;
+  banner_url?: string;
+  mode?: 'light' | 'dark';
   home_sections?: string[];
   hero_title?: string;
   hero_subtitle?: string;
@@ -19,7 +19,6 @@ export interface StoreConfig {
   tenantId: string;
   slug: string;
   name: string;
-  preset: StoreThemePreset;
   themeConfig: StoreThemeConfig;
   contactPhone: string | null;
   contactEmail: string | null;
@@ -71,6 +70,7 @@ export interface StorefrontProductSummary {
   garmentCategory: 'TOP' | 'BOTTOM' | 'ONE_PIECE' | 'OTHER';
   colorFamily: 'NEUTRAL' | 'EARTH' | 'COOL' | 'WARM' | 'PASTEL';
   fitType: 'SLIM' | 'REGULAR' | 'RELAXED' | 'OVERSIZE';
+  supportsTryon?: boolean;
   arReady: boolean;
   minPriceVnd: number;
   maxPriceVnd: number;
@@ -87,6 +87,7 @@ export interface PairedProductSuggestion {
   name: string;
   garmentCategory: 'TOP' | 'BOTTOM' | 'ONE_PIECE' | 'OTHER';
   colorFamily: string;
+  supportsTryon?: boolean;
   minPriceVnd: number;
   totalAvailableQty: number;
   primaryImage: string | null;
@@ -115,4 +116,5 @@ export interface LocalCartItem {
   priceVnd: number;
   qty: number;
   maxQty: number;
+  thumbnailUrl?: string | null;
 }
