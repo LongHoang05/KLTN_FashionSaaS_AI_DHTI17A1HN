@@ -12,6 +12,10 @@ interface ImageDropzoneProps {
   tenantId: string;
   accessToken?: string | null;
   value: string;
+  label?: string;
+  hint?: string;
+  showQualityMetrics?: boolean;
+  previewClassName?: string;
   metrics?: {
     laplacianScore?: number | null;
     brightnessYv?: number | null;
@@ -25,6 +29,10 @@ export function ImageDropzone({
   tenantId,
   accessToken,
   value,
+  label = 'Ảnh sản phẩm (kéo-thả từ thư mục hoặc chọn file)',
+  hint = 'Hỗ trợ JPG, PNG, WebP · Tự tối ưu kích thước & kiểm định độ nét cho Try-On AI',
+  showQualityMetrics = true,
+  previewClassName = 'h-20 w-16',
   metrics,
   onChange,
 }: ImageDropzoneProps) {
@@ -58,9 +66,7 @@ export function ImageDropzone({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-foreground">
-          Ảnh sản phẩm (kéo-thả từ thư mục hoặc chọn file)
-        </span>
+        <span className="text-xs font-medium text-foreground">{label}</span>
         <button
           type="button"
           onClick={() => setShowUrlInput((prev) => !prev)}
@@ -108,10 +114,12 @@ export function ImageDropzone({
           <img
             src={value}
             alt="Ảnh xem trước"
-            className="h-20 w-16 shrink-0 rounded-sm border border-border bg-surface object-cover"
+            className={`${previewClassName} shrink-0 rounded-sm border border-border bg-surface object-cover`}
           />
         ) : (
-          <div className="flex h-20 w-16 shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-muted-foreground">
+          <div
+            className={`flex ${previewClassName} shrink-0 items-center justify-center rounded-sm border border-border bg-surface text-muted-foreground`}
+          >
             {uploading ? (
               <Loader2 className="h-5 w-5 animate-spin text-accent" />
             ) : (
@@ -123,7 +131,9 @@ export function ImageDropzone({
         <div className="min-w-0 flex-1">
           {uploading ? (
             <p className="text-xs font-medium text-accent">
-              Đang nén ảnh, chấm Laplacian / Y-V và tải lên...
+              {showQualityMetrics
+                ? 'Đang nén ảnh, chấm Laplacian / Y-V và tải lên...'
+                : 'Đang nén ảnh và tải lên...'}
             </p>
           ) : value ? (
             <div className="space-y-1">
@@ -131,14 +141,22 @@ export function ImageDropzone({
                 <CheckCircle2 className="h-3.5 w-3.5 text-success shrink-0" />
                 <span className="truncate">Đã chọn ảnh · bấm hoặc kéo ảnh mới để thay</span>
               </div>
-              {metrics?.laplacianScore != null && metrics?.brightnessYv != null ? (
+              {showQualityMetrics &&
+              metrics?.laplacianScore != null &&
+              metrics?.brightnessYv != null ? (
                 <p className="font-mono text-[11px] text-muted-foreground">
-                  Laplacian: <strong className={metrics.laplacianScore >= 80 ? 'text-success' : 'text-warning'}>{metrics.laplacianScore.toFixed(1)}</strong> · Y/V:{' '}
-                  <strong>{metrics.brightnessYv.toFixed(0)}</strong>
+                  Laplacian:{' '}
+                  <strong className={metrics.laplacianScore >= 80 ? 'text-success' : 'text-warning'}>
+                    {metrics.laplacianScore.toFixed(1)}
+                  </strong>{' '}
+                  · Y/V: <strong>{metrics.brightnessYv.toFixed(0)}</strong>
                   {metrics.fileSizeKb ? ` · ${metrics.fileSizeKb} KB` : ''}
                 </p>
               ) : (
-                <p className="truncate font-mono text-[11px] text-muted-foreground">{value}</p>
+                <p className="truncate font-mono text-[11px] text-muted-foreground">
+                  {metrics?.fileSizeKb ? `${metrics.fileSizeKb} KB · ` : ''}
+                  {value}
+                </p>
               )}
             </div>
           ) : (
@@ -147,9 +165,7 @@ export function ImageDropzone({
                 <Upload className="h-3.5 w-3.5 text-primary" />
                 <span>Kéo ảnh từ máy tính thả vào đây hoặc bấm chọn file</span>
               </p>
-              <p className="text-[11px] text-muted-foreground">
-                Hỗ trợ JPG, PNG, WebP · Tự tối ưu kích thước &amp; kiểm định độ nét cho Try-On AI
-              </p>
+              <p className="text-[11px] text-muted-foreground">{hint}</p>
             </div>
           )}
         </div>

@@ -5,6 +5,7 @@ import { FileText, Palette, QrCode, RefreshCcw, Trash2, Upload } from 'lucide-re
 import { Badge, Button, Card, ErrorFallbackState, Input, Skeleton } from '@/components/ui';
 import { merchantFetch } from './dashboard-api';
 import { useDashboardSession } from './dashboard-context';
+import { ImageDropzone } from './image-dropzone';
 
 interface SettingsResponse {
   tenant: {
@@ -106,8 +107,8 @@ export function SettingsView() {
             color_accent: colorAccent,
             color_surface: colorSurface,
             mode: colorSurface.toLowerCase() === '#111827' ? 'dark' : 'light',
-            ...(logoUrl.trim() ? { logo_url: logoUrl.trim() } : {}),
-            ...(bannerUrl.trim() ? { banner_url: bannerUrl.trim() } : {}),
+            logo_url: logoUrl.trim(),
+            banner_url: bannerUrl.trim(),
             ...(heroTitle.trim() ? { hero_title: heroTitle.trim() } : {}),
           },
           bankCode: bankCode.trim(),
@@ -299,23 +300,27 @@ export function SettingsView() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-foreground">URL Logo</label>
-              <Input
-                value={logoUrl}
-                onChange={(e) => setLogoUrl(e.target.value)}
-                placeholder="/images/storefront/logo.png"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-foreground">URL Banner Hero</label>
-              <Input
-                value={bannerUrl}
-                onChange={(e) => setBannerUrl(e.target.value)}
-                placeholder="/images/storefront/hero-editorial.jpg"
-              />
-            </div>
+          <div className="grid grid-cols-1 gap-4">
+            <ImageDropzone
+              tenantId={session.tenantId}
+              accessToken={session.accessToken}
+              value={logoUrl}
+              label="Logo cửa hàng"
+              hint="JPG, PNG hoặc WebP · Khuyên dùng ảnh vuông hoặc ngang nền trong suốt"
+              showQualityMetrics={false}
+              previewClassName="h-16 w-16"
+              onChange={(url) => setLogoUrl(url)}
+            />
+            <ImageDropzone
+              tenantId={session.tenantId}
+              accessToken={session.accessToken}
+              value={bannerUrl}
+              label="Ảnh Banner Hero Storefront"
+              hint="JPG, PNG hoặc WebP · Khuyên dùng ảnh ngang tỷ lệ 16:9 / editorial"
+              showQualityMetrics={false}
+              previewClassName="h-16 w-28"
+              onChange={(url) => setBannerUrl(url)}
+            />
           </div>
 
           <div>
@@ -377,9 +382,19 @@ export function SettingsView() {
             className="flex flex-col gap-4 rounded-lg border border-border p-5 transition-colors"
           >
             <div className="flex items-center justify-between border-b border-border/50 pb-3">
-              <span className="font-display text-sm font-bold uppercase tracking-tight">
-                {shopName || 'MY SHOP'}
-              </span>
+              <div className="flex items-center gap-2">
+                {logoUrl.trim() ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={logoUrl.trim()}
+                    alt="Logo cửa hàng"
+                    className="h-7 w-7 rounded-sm border border-border/50 bg-surface object-contain"
+                  />
+                ) : null}
+                <span className="font-display text-sm font-bold uppercase tracking-tight">
+                  {shopName || 'MY SHOP'}
+                </span>
+              </div>
               <span
                 style={{ backgroundColor: colorAccent, color: '#FFFFFF' }}
                 className="rounded-[4px] px-2 py-0.5 font-mono text-[11px]"
@@ -387,6 +402,16 @@ export function SettingsView() {
                 AR Ready
               </span>
             </div>
+            {bannerUrl.trim() ? (
+              <div className="overflow-hidden rounded-md border border-border/40">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={bannerUrl.trim()}
+                  alt="Xem trước Banner Hero"
+                  className="h-32 w-full object-cover"
+                />
+              </div>
+            ) : null}
             <div className="space-y-2 py-2">
               <p className="text-lg font-semibold leading-snug">
                 {heroTitle || 'Tối giản cho ngày làm việc.'}
