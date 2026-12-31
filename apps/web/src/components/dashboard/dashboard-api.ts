@@ -82,8 +82,10 @@ export interface MerchantOverviewData {
   kpi: {
     revenueVnd: number;
     totalOrders: number;
+    paidOrders: number;
     completedOrders: number;
     pendingOrders: number;
+    pendingFulfillmentCount: number;
     productCount: number;
     lowStockCount: number;
     aiTryonConversionPct: number;
@@ -99,10 +101,24 @@ export interface MerchantOverviewData {
   };
   funnel: {
     views: number;
+    chatStylist: number;
     tryon: number;
     addToCart: number;
     purchases: number;
   };
+  weeklySeries: Array<{
+    label: string;
+    revenueVnd: number;
+    orderCount: number;
+  }>;
+  lowStockItems: Array<{
+    variantId: string;
+    sku: string;
+    productName: string;
+    size: string;
+    availableQty: number;
+    lowStockThreshold: number;
+  }>;
   recentOrders: Array<{
     id: string;
     orderCode: string;

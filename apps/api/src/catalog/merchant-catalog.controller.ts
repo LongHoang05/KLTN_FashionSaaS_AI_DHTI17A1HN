@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
@@ -18,8 +19,10 @@ import type { RequestWithCorrelationId } from '../common/correlation-id.middlewa
 import {
   CreateCategoryDto,
   CreateMerchantProductDto,
+  CreateProductImageDto,
   CreateVariantInputDto,
   UpdateMerchantProductDto,
+  UpdateVariantInputDto,
 } from './catalog.dto.js';
 import { CatalogService } from './catalog.service.js';
 
@@ -151,6 +154,119 @@ export class MerchantCatalogController {
     const tenantId = assertTenantUuid(tenantIdHeader);
     const productId = assertUuidParam(rawProductId, 'id');
     const data = await this.catalogService.addProductVariant(tenantId, productId, dto);
+    return {
+      success: true,
+      data,
+      correlationId: req.correlationId ?? randomUUID(),
+    };
+  }
+
+  @Delete('products/:id')
+  @ApiOperation({ summary: 'Xóa sản phẩm (hoặc Lưu trữ ARCHIVED nếu đã phát sinh đơn/sổ kho) (SCR-13)' })
+  @ApiHeader({ name: 'X-Tenant-Id', required: true })
+  async deleteProduct(
+    @Headers('x-tenant-id') tenantIdHeader: string | undefined,
+    @Param('id') rawProductId: string,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<unknown>> {
+    const tenantId = assertTenantUuid(tenantIdHeader);
+    const productId = assertUuidParam(rawProductId, 'id');
+    const data = await this.catalogService.deleteMerchantProduct(tenantId, productId);
+    return {
+      success: true,
+      data,
+      correlationId: req.correlationId ?? randomUUID(),
+    };
+  }
+
+  @Delete('categories/:id')
+  @ApiOperation({ summary: 'Xóa danh mục chưa có sản phẩm hoặc danh mục con (UC-11)' })
+  @ApiHeader({ name: 'X-Tenant-Id', required: true })
+  async deleteCategory(
+    @Headers('x-tenant-id') tenantIdHeader: string | undefined,
+    @Param('id') rawCategoryId: string,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<unknown>> {
+    const tenantId = assertTenantUuid(tenantIdHeader);
+    const categoryId = assertUuidParam(rawCategoryId, 'id');
+    const data = await this.catalogService.deleteMerchantCategory(tenantId, categoryId);
+    return {
+      success: true,
+      data,
+      correlationId: req.correlationId ?? randomUUID(),
+    };
+  }
+
+  @Patch('variants/:variantId')
+  @ApiOperation({ summary: 'Cập nhật biến thể SKU (mã SKU, màu, size, giá, ngưỡng tồn thấp) (SCR-13)' })
+  @ApiHeader({ name: 'X-Tenant-Id', required: true })
+  async updateVariant(
+    @Headers('x-tenant-id') tenantIdHeader: string | undefined,
+    @Param('variantId') rawVariantId: string,
+    @Body() dto: UpdateVariantInputDto,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<unknown>> {
+    const tenantId = assertTenantUuid(tenantIdHeader);
+    const variantId = assertUuidParam(rawVariantId, 'variantId');
+    const data = await this.catalogService.updateProductVariant(tenantId, variantId, dto);
+    return {
+      success: true,
+      data,
+      correlationId: req.correlationId ?? randomUUID(),
+    };
+  }
+
+  @Delete('variants/:variantId')
+  @ApiOperation({ summary: 'Xóa biến thể SKU (hoặc ẩn nếu đã phát sinh đơn/sổ kho) (SCR-13)' })
+  @ApiHeader({ name: 'X-Tenant-Id', required: true })
+  async deleteVariant(
+    @Headers('x-tenant-id') tenantIdHeader: string | undefined,
+    @Param('variantId') rawVariantId: string,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<unknown>> {
+    const tenantId = assertTenantUuid(tenantIdHeader);
+    const variantId = assertUuidParam(rawVariantId, 'variantId');
+    const data = await this.catalogService.deleteProductVariant(tenantId, variantId);
+    return {
+      success: true,
+      data,
+      correlationId: req.correlationId ?? randomUUID(),
+    };
+  }
+
+  @Post('products/:id/images')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Thêm ảnh sản phẩm & ghi nhận kết quả kiểm định OpenCV/MediaPipe (SCR-13)' })
+  @ApiHeader({ name: 'X-Tenant-Id', required: true })
+  async addImage(
+    @Headers('x-tenant-id') tenantIdHeader: string | undefined,
+    @Param('id') rawProductId: string,
+    @Body() dto: CreateProductImageDto,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<unknown>> {
+    const tenantId = assertTenantUuid(tenantIdHeader);
+    const productId = assertUuidParam(rawProductId, 'id');
+    const data = await this.catalogService.addProductImage(tenantId, productId, dto);
+    return {
+      success: true,
+      data,
+      correlationId: req.correlationId ?? randomUUID(),
+    };
+  }
+
+  @Delete('products/:id/images/:imageId')
+  @ApiOperation({ summary: 'Xóa ảnh sản phẩm (SCR-13)' })
+  @ApiHeader({ name: 'X-Tenant-Id', required: true })
+  async deleteImage(
+    @Headers('x-tenant-id') tenantIdHeader: string | undefined,
+    @Param('id') rawProductId: string,
+    @Param('imageId') rawImageId: string,
+    @Req() req: RequestWithCorrelationId,
+  ): Promise<ApiSuccessEnvelope<unknown>> {
+    const tenantId = assertTenantUuid(tenantIdHeader);
+    const productId = assertUuidParam(rawProductId, 'id');
+    const imageId = assertUuidParam(rawImageId, 'imageId');
+    const data = await this.catalogService.deleteProductImage(tenantId, productId, imageId);
     return {
       success: true,
       data,
