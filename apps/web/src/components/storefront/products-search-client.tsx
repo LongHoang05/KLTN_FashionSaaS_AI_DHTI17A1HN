@@ -12,11 +12,6 @@ import { useRouter } from 'next/navigation';
 import {
   ChevronLeft,
   ChevronRight,
-  ImagePlus,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
-  X,
 } from 'lucide-react';
 import {
   Button,
@@ -24,14 +19,26 @@ import {
   ErrorFallbackState,
   ProductGridSkeleton,
 } from '@/components/ui';
-import { Input } from '@/components/ui/input';
-import { formatVnd, isProductArReady, supportsVirtualTryOn } from '@/lib/format';
+import { isProductArReady, supportsVirtualTryOn } from '@/lib/format';
 import type {
   StoreConfig,
   StorefrontCategory,
   StorefrontProductSummary,
 } from '@/lib/storefront-types';
 import { ProductCard } from './product-card';
+import { ProductsFilterSidebar } from './products-filter-sidebar';
+import { ProductsSearchBar } from './products-search-bar';
+import {
+  CANONICAL_FILTER_CATEGORIES,
+  PAGE_SIZE,
+  type ColorFamily,
+  type SearchApiResponse,
+  type SortOption,
+  getProductMaterials,
+  matchesCategorySlug,
+  normalizeText,
+  resolveInitialCategorySlugs,
+} from './products-search-helpers';
 
 export interface ProductsSearchClientProps {
   store: StoreConfig;
@@ -41,110 +48,6 @@ export interface ProductsSearchClientProps {
   initialCategory?: string;
   initialArReady?: boolean;
   dataSource: 'api' | 'seed';
-}
-
-type SortOption = 'relevance' | 'newest' | 'price_asc' | 'price_desc';
-type ColorFamily = StorefrontProductSummary['colorFamily'];
-
-interface SearchApiItem {
-  productId?: string;
-  id?: string;
-  score?: number;
-}
-
-interface SearchApiResponse {
-  success?: boolean;
-  data?: {
-    activeBranch?: string;
-    latencyMs?: number;
-    items?: SearchApiItem[];
-  };
-}
-
-const COLOR_FAMILY_OPTIONS: Array<{ value: ColorFamily; label: string }> = [
-  { value: 'NEUTRAL', label: 'Trung tính' },
-  { value: 'EARTH', label: 'Đất / Be' },
-  { value: 'COOL', label: 'Lạnh' },
-  { value: 'WARM', label: 'Ấm' },
-  { value: 'PASTEL', label: 'Pastel' },
-];
-
-const PAGE_SIZE = 12;
-
-function getProductMaterials(product: StorefrontProductSummary): string[] {
-  const raw = product.attributes.material;
-  if (Array.isArray(raw)) {
-    return raw.filter((item): item is string => typeof item === 'string');
-  }
-  if (typeof raw === 'string' && raw.trim()) {
-    return [raw.trim()];
-  }
-  return [];
-}
-
-function normalizeText(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-}
-
-const CANONICAL_FILTER_CATEGORIES: StorefrontCategory[] = [
-  { id: 'cat-ao', slug: 'ao', name: 'Áo', parentId: null, sortOrder: 1 },
-  { id: 'cat-quan-vay', slug: 'quan-vay', name: 'Quần & Váy', parentId: null, sortOrder: 2 },
-  { id: 'cat-giay-dep', slug: 'giay-dep', name: 'Giày dép', parentId: null, sortOrder: 3 },
-  { id: 'cat-tui-xach', slug: 'tui-xach', name: 'Túi xách', parentId: null, sortOrder: 4 },
-  {
-    id: 'cat-trang-suc',
-    slug: 'trang-suc-dong-ho',
-    name: 'Trang sức & Đồng hồ',
-    parentId: null,
-    sortOrder: 5,
-  },
-];
-
-function matchesCategorySlug(productCategorySlug: string, filterSlug: string): boolean {
-  if (productCategorySlug === filterSlug) return true;
-  // Support canonical 5-category aliases when real DB still uses seed slugs (e.g. ao-cong-so, quan-chan-vay)
-  if (filterSlug === 'ao' && (productCategorySlug.startsWith('ao') || productCategorySlug === 'top')) {
-    return true;
-  }
-  if (
-    filterSlug === 'quan-vay' &&
-    (productCategorySlug.startsWith('quan') || productCategorySlug.includes('vay'))
-  ) {
-    return true;
-  }
-  if (filterSlug === 'giay-dep' && productCategorySlug.includes('giay')) {
-    return true;
-  }
-  if (filterSlug === 'tui-xach' && productCategorySlug.includes('tui')) {
-    return true;
-  }
-  if (
-    filterSlug === 'trang-suc-dong-ho' &&
-    (productCategorySlug.includes('trang-suc') ||
-      productCategorySlug.includes('dong-ho') ||
-      productCategorySlug.includes('vong') ||
-      productCategorySlug.includes('day-chuyen'))
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function resolveInitialCategorySlugs(
-  initialCategory: string,
-  categories: StorefrontCategory[],
-): string[] {
-  if (!initialCategory) return [];
-  const exact = categories.find((c) => c.slug === initialCategory);
-  if (exact) return [exact.slug];
-  const matched = categories
-    .filter((c) => matchesCategorySlug(initialCategory, c.slug))
-    .map((c) => c.slug);
-  return matched.length > 0 ? matched : [initialCategory];
 }
 
 export function ProductsSearchClient({
@@ -465,114 +368,28 @@ export function ProductsSearchClient({
   );
 
   const filterPanelContent = (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-foreground">Bộ lọc</h2>
-        <button
-          type="button"
-          onClick={handleResetFilters}
-          className="cursor-pointer text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
-        >
-          Xóa tất cả
-        </button>
-      </div>
-
-      {/* 05 Fashion Categories */}
-      <fieldset className="flex flex-col gap-2.5 border-b border-border pb-5">
-        <legend className="mb-1 text-sm font-medium text-foreground">Danh mục</legend>
-        {filterCategories.map((cat) => (
-          <label
-            key={cat.id}
-            className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-foreground"
-          >
-            <input
-              type="checkbox"
-              checked={selectedCategories.includes(cat.slug)}
-              onChange={() => toggleCategory(cat.slug)}
-              className="h-4 w-4 rounded border-border accent-primary"
-            />
-            <span>{cat.name}</span>
-          </label>
-        ))}
-      </fieldset>
-
-      {/* Price Range */}
-      <fieldset className="flex flex-col gap-2.5 border-b border-border pb-5">
-        <legend className="mb-1 text-sm font-medium text-foreground">Khoảng giá</legend>
-        <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
-          <span>0 ₫</span>
-          <span className="font-mono font-medium text-foreground">{formatVnd(maxPrice)}</span>
-        </div>
-        <input
-          type="range"
-          min={100000}
-          max={catalogMaxPrice}
-          step={50000}
-          value={maxPrice}
-          onChange={(e) => {
-            setMaxPrice(Number(e.target.value));
-            setPage(1);
-          }}
-          aria-label="Lọc theo giá tối đa"
-          className="w-full cursor-pointer accent-primary"
-        />
-      </fieldset>
-
-      {/* Color Family */}
-      <fieldset className="flex flex-col gap-2.5 border-b border-border pb-5">
-        <legend className="mb-1 text-sm font-medium text-foreground">Tông màu</legend>
-        {COLOR_FAMILY_OPTIONS.map((opt) => (
-          <label
-            key={opt.value}
-            className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-foreground"
-          >
-            <input
-              type="checkbox"
-              checked={selectedColorFamilies.includes(opt.value)}
-              onChange={() => toggleColorFamily(opt.value)}
-              className="h-4 w-4 rounded border-border accent-primary"
-            />
-            <span>{opt.label}</span>
-          </label>
-        ))}
-      </fieldset>
-
-      {/* Material */}
-      {availableMaterials.length > 0 ? (
-        <fieldset className="flex flex-col gap-2.5 border-b border-border pb-5">
-          <legend className="mb-1 text-sm font-medium text-foreground">Chất liệu</legend>
-          {availableMaterials.map((mat) => (
-            <label
-              key={mat}
-              className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-foreground"
-            >
-              <input
-                type="checkbox"
-                checked={selectedMaterials.includes(mat)}
-                onChange={() => toggleMaterial(mat)}
-                className="h-4 w-4 rounded border-border accent-primary"
-              />
-              <span>{mat}</span>
-            </label>
-          ))}
-        </fieldset>
-      ) : null}
-
-      {/* AR Ready toggle */}
-      <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[6px] border border-border bg-surface-subtle px-3 py-2 text-sm font-medium text-foreground">
-        <input
-          type="checkbox"
-          checked={onlyArReady}
-          onChange={(e) => {
-            setOnlyArReady(e.target.checked);
-            setPage(1);
-          }}
-          className="h-4 w-4 rounded border-border accent-accent"
-        />
-        <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
-        <span>Chỉ mẫu có AR</span>
-      </label>
-    </div>
+    <ProductsFilterSidebar
+      categories={filterCategories}
+      selectedCategories={selectedCategories}
+      maxPrice={maxPrice}
+      catalogMaxPrice={catalogMaxPrice}
+      selectedColorFamilies={selectedColorFamilies}
+      availableMaterials={availableMaterials}
+      selectedMaterials={selectedMaterials}
+      onlyArReady={onlyArReady}
+      onReset={handleResetFilters}
+      onToggleCategory={toggleCategory}
+      onMaxPriceChange={(value) => {
+        setMaxPrice(value);
+        setPage(1);
+      }}
+      onToggleColorFamily={toggleColorFamily}
+      onToggleMaterial={toggleMaterial}
+      onOnlyArReadyChange={(checked) => {
+        setOnlyArReady(checked);
+        setPage(1);
+      }}
+    />
   );
 
   return (
@@ -587,112 +404,25 @@ export function ProductsSearchClient({
         </p>
       </div>
 
-      {/* Dual Search Bar (Matches wireframe image5.png SCR-04) */}
-      <form
+      <ProductsSearchBar
+        tenantSlug={store.slug}
+        queryInput={queryInput}
+        fileInputRef={fileInputRef}
+        uploadedImagePreview={uploadedImagePreview}
+        uploadedImageName={uploadedImageName}
+        hasUploadedImage={Boolean(uploadedImageFile)}
+        activeBranch={activeBranch}
+        apiLatencyMs={apiLatencyMs}
+        dataSource={dataSource}
+        onQueryChange={setQueryInput}
         onSubmit={handleSubmit}
-        role="search"
-        className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
-      >
-        <div className="relative flex-1">
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            value={queryInput}
-            onChange={(e) => setQueryInput(e.target.value)}
-            placeholder="Ví dụ: áo sơ mi linen trắng đi làm, quần tây be, giày loafer..."
-            aria-label="Tìm kiếm sản phẩm bằng tiếng Việt"
-            className="min-h-11 pl-10"
-          />
-        </div>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          onChange={handleImageChange}
-          className="hidden"
-          aria-label="Tải ảnh tìm kiếm sản phẩm"
-        />
-
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => fileInputRef.current?.click()}
-            className="min-h-11 shrink-0 border-accent text-accent hover:bg-surface-subtle"
-          >
-            <ImagePlus className="h-4 w-4" aria-hidden="true" />
-            <span>Ảnh</span>
-          </Button>
-
-          <Button type="submit" variant="primary" className="min-h-11 shrink-0 px-6">
-            Tìm
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setMobileFilterOpen((prev) => !prev)}
-            className="min-h-11 shrink-0 lg:hidden"
-          >
-            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-            <span>Lọc</span>
-          </Button>
-        </div>
-      </form>
-
-      {/* Uploaded Image Preview Chip */}
-      {uploadedImagePreview ? (
-        <div className="flex w-fit items-center gap-3 rounded-[6px] border border-border bg-surface-subtle px-3 py-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={uploadedImagePreview}
-            alt="Ảnh đang tìm kiếm"
-            className="h-10 w-10 rounded-[4px] object-cover"
-          />
-          <div className="text-xs">
-            <p className="font-medium text-foreground">Tìm kiếm theo ảnh</p>
-            <p className="max-w-[200px] truncate text-muted-foreground">{uploadedImageName}</p>
-          </div>
-          <button
-            type="button"
-            aria-label="Xóa ảnh tìm kiếm"
-            onClick={() => {
-              handleClearImage();
-              void runDualSearch(queryInput.trim(), null);
-            }}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[4px] text-muted-foreground hover:bg-surface hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      ) : null}
-
-      {/* Active Branch / Fallback Status Bar (Marker 6 — Honest status, zero fake metrics) */}
-      <div
-        role="status"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-accent/40 bg-surface-subtle px-4 py-2.5 text-xs text-foreground"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium text-accent">
-            {activeBranch ? 'Nhánh đang chạy:' : 'Chế độ hiện tại:'}
-          </span>
-          <span className="font-mono">
-            {activeBranch ??
-              (uploadedImageFile
-                ? 'Đang chờ AI Service FashionCLIP (512d HNSW) · hiển thị danh mục cửa hàng'
-                : 'Lọc từ khóa cục bộ (Fallback BM25/tsvector khi AI Service chưa kết nối)')}
-          </span>
-        </div>
-        <div className="flex items-center gap-2 font-mono text-muted-foreground">
-          <span>tenant={store.slug}</span>
-          {typeof apiLatencyMs === 'number' ? <span>· {apiLatencyMs} ms</span> : null}
-          {dataSource === 'seed' ? <span>· seed</span> : null}
-        </div>
-      </div>
+        onImageChange={handleImageChange}
+        onClearImage={() => {
+          handleClearImage();
+          void runDualSearch(queryInput.trim(), null);
+        }}
+        onToggleMobileFilter={() => setMobileFilterOpen((prev) => !prev)}
+      />
 
       {/* Main Content: Sidebar Filters + Results Grid */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">

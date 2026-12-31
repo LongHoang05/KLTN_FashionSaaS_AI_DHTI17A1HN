@@ -3,9 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import {
-  Box,
   Camera,
-  Check,
   Database,
   FileText,
   RefreshCcw,
@@ -14,12 +12,18 @@ import {
   X,
 } from 'lucide-react';
 import type { StylistProductCard } from '@kltn/contracts/sse-events';
-import { ProductArtwork } from '@/components/storefront/product-artwork';
-import { addToTenantCart } from '@/lib/cart-storage';
 import { getOrCreateAnonSessionId } from '@/lib/consent-storage';
-import { formatVnd, isProductArReady, supportsVirtualTryOn } from '@/lib/format';
+import { formatVnd, supportsVirtualTryOn } from '@/lib/format';
 import { fetchStorefrontCatalog } from '@/lib/storefront-client';
-import type { StorefrontProductSummary } from '@/lib/storefront-types';
+import { StylistRecommendationCard } from './stylist-recommendation-card';
+import {
+  type ChatMessage,
+  type CitationItem,
+  fromCatalogProduct,
+  fromSseProductCard,
+  makeId,
+  normalizeVietnamese,
+} from './stylist-types';
 
 export interface AiStylistDrawerProps {
   open: boolean;
@@ -28,230 +32,6 @@ export interface AiStylistDrawerProps {
   shopName: string;
   exchangeWindowDays?: number;
   shippingPolicyNote?: string;
-}
-
-interface CitationItem {
-  documentName: string;
-  pageNumber: number;
-  excerpt: string;
-}
-
-interface RecommendedItem {
-  productId: string;
-  slug: string;
-  name: string;
-  priceVnd: number;
-  thumbnailUrl: string | null;
-  availableQty: number;
-  garmentCategory: 'TOP' | 'BOTTOM' | 'ONE_PIECE' | 'OTHER';
-  supportsTryon: boolean;
-  arReady: boolean;
-  recommendedSize?: string;
-  colors: Array<{ name: string; hex: string | null }>;
-  sizes: string[];
-}
-
-interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  toolBadges?: string[];
-  citations?: CitationItem[];
-  products?: RecommendedItem[];
-  isStreaming?: boolean;
-  isFallback?: boolean;
-  disclaimer?: string;
-}
-
-function makeId(prefix: string): string {
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function normalizeVietnamese(input: string): string {
-  return input
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-}
-
-function fromSseProductCard(card: StylistProductCard): RecommendedItem {
-  return {
-    productId: card.productId,
-    slug: card.slug,
-    name: card.name,
-    priceVnd: card.priceVnd,
-    thumbnailUrl: card.thumbnailUrl || null,
-    availableQty: card.availableQty,
-    garmentCategory: card.arReady ? 'TOP' : 'OTHER',
-    supportsTryon: card.arReady,
-    arReady: card.arReady,
-    recommendedSize: card.recommendedSize,
-    colors: [],
-    sizes: card.recommendedSize ? [card.recommendedSize] : ['Freesize'],
-  };
-}
-
-function fromCatalogProduct(product: StorefrontProductSummary): RecommendedItem {
-  const canTryOn = supportsVirtualTryOn(product);
-  return {
-    productId: product.id,
-    slug: product.slug,
-    name: product.name,
-    priceVnd: product.minPriceVnd,
-    thumbnailUrl: product.primaryImage,
-    availableQty: product.totalAvailableQty,
-    garmentCategory: product.garmentCategory,
-    supportsTryon: canTryOn,
-    arReady: canTryOn && isProductArReady(product.arReady, product.garmentCategory, canTryOn),
-    colors: product.colors,
-    sizes: product.sizes.length > 0 ? product.sizes : ['Freesize'],
-  };
-}
-
-interface RecommendationCardProps {
-  tenantSlug: string;
-  item: RecommendedItem;
-  onNavigate?: () => void;
-}
-
-function StylistRecommendationCard({ tenantSlug, item, onNavigate }: RecommendationCardProps) {
-  const [selectedColor, setSelectedColor] = useState(item.colors[0]?.name ?? 'Mặc định');
-  const [selectedSize, setSelectedSize] = useState(
-    item.recommendedSize ?? item.sizes[0] ?? 'Freesize',
-  );
-  const [added, setAdded] = useState(false);
-
-  const canTryOn = item.supportsTryon;
-  const showAr = canTryOn && item.arReady;
-  const inStock = item.availableQty > 0;
-
-  function handleConfirmAdd() {
-    if (!inStock) return;
-    addToTenantCart(tenantSlug, {
-      variantId: `${item.productId}:${selectedColor}:${selectedSize}`,
-      productId: item.productId,
-      productSlug: item.slug,
-      productName: item.name,
-      sku: item.slug.toUpperCase(),
-      colorName: selectedColor,
-      colorHex: item.colors.find((c) => c.name === selectedColor)?.hex ?? null,
-      size: selectedSize,
-      priceVnd: item.priceVnd,
-      qty: 1,
-      maxQty: item.availableQty,
-      thumbnailUrl: item.thumbnailUrl,
-    });
-    setAdded(true);
-    setTimeout(() => setAdded(false), 2000);
-  }
-
-  return (
-    <article className="flex flex-col gap-3 rounded-[8px] border border-border bg-surface p-3.5">
-      <div className="flex items-start gap-3">
-        <Link
-          href={`/s/${tenantSlug}/products/${item.slug}`}
-          onClick={onNavigate}
-          className="relative h-20 w-16 shrink-0 overflow-hidden rounded-[4px] border border-border bg-surface-subtle"
-        >
-          <ProductArtwork name={item.name} imageSrc={item.thumbnailUrl} />
-        </Link>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            {showAr ? (
-              <span className="inline-flex items-center rounded-[4px] bg-accent px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent-foreground">
-                AR
-              </span>
-            ) : (
-              <span />
-            )}
-            <span
-              className={`font-mono text-[11px] tabular-nums ${
-                inStock ? 'text-success' : 'text-danger'
-              }`}
-            >
-              {inStock ? `Còn ${item.availableQty} sp` : 'Hết hàng'}
-            </span>
-          </div>
-
-          <Link
-            href={`/s/${tenantSlug}/products/${item.slug}`}
-            onClick={onNavigate}
-            className="line-clamp-2 text-sm font-medium leading-snug text-foreground transition-colors hover:text-primary"
-          >
-            {item.name}
-          </Link>
-          <p className="font-mono text-[13px] font-semibold tabular-nums text-foreground">
-            {formatVnd(item.priceVnd)}
-          </p>
-        </div>
-      </div>
-
-      {/* Color & Size Selectors */}
-      <div className="grid grid-cols-2 gap-2">
-        <select
-          aria-label={`Chọn màu cho ${item.name}`}
-          value={selectedColor}
-          onChange={(e) => setSelectedColor(e.target.value)}
-          className="h-9 rounded-[6px] border border-border bg-surface-subtle px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-        >
-          {item.colors.length > 0 ? (
-            item.colors.map((c) => (
-              <option key={c.name} value={c.name}>
-                {c.name}
-              </option>
-            ))
-          ) : (
-            <option value="Mặc định">Mặc định</option>
-          )}
-        </select>
-
-        <select
-          aria-label={`Chọn size cho ${item.name}`}
-          value={selectedSize}
-          onChange={(e) => setSelectedSize(e.target.value)}
-          className="h-9 rounded-[6px] border border-border bg-surface-subtle px-2.5 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-        >
-          {item.sizes.map((s) => (
-            <option key={s} value={s}>
-              {s === 'Freesize' ? 'Free size' : `Size ${s}`}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Explicit user confirmation before adding to cart (BR-AI-03) */}
-      <div className="flex items-center gap-2">
-        {showAr ? (
-          <Link
-            href={`/s/${tenantSlug}/tryon/ar?product=${encodeURIComponent(item.slug)}`}
-            onClick={onNavigate}
-            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-[6px] border border-accent bg-surface px-2.5 text-xs font-medium text-accent transition-colors hover:bg-surface-subtle"
-          >
-            <Box className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Thử AR</span>
-          </Link>
-        ) : null}
-
-        <button
-          type="button"
-          disabled={!inStock}
-          onClick={handleConfirmAdd}
-          className="inline-flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border border-primary bg-surface px-3 py-1.5 text-[13px] font-medium text-primary transition-colors hover:bg-primary hover:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {added ? (
-            <>
-              <Check className="h-4 w-4" aria-hidden="true" />
-              <span>Đã thêm vào giỏ</span>
-            </>
-          ) : (
-            <span>Xác nhận thêm vào giỏ</span>
-          )}
-        </button>
-      </div>
-    </article>
-  );
 }
 
 export function AiStylistDrawer({

@@ -16,7 +16,6 @@ import { ArCameraConsentModal, VtonPhotoConsentCheckbox } from '@/components/con
 import {
   AuthQuotaGuardBanner,
   Button,
-  EmptyState,
   Modal,
   ProductDetailSkeleton,
 } from '@/components/ui';
@@ -28,6 +27,8 @@ import type {
   StorefrontProductDetail,
 } from '@/lib/storefront-types';
 import { ProductArtwork } from './product-artwork';
+import { PdpPairedProducts } from './pdp-paired-products';
+import { PdpSizeChartModal } from './pdp-size-chart-modal';
 
 export interface PdpClientProps {
   store: StoreConfig;
@@ -381,64 +382,7 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
         </div>
       </section>
 
-      {/* Paired Outfits (supports both clothing & footwear/bags/jewelry) */}
-      <section aria-label="Phối cùng sản phẩm còn tồn" className="mt-4 border-t border-border pt-12">
-        <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-display text-xl font-semibold text-foreground sm:text-2xl">
-            Phối cùng sản phẩm còn tồn
-          </h2>
-          <span className="text-sm text-muted-foreground">
-            Gợi ý từ AI Stylist · Đồng bộ tồn kho thời gian thực
-          </span>
-        </div>
-
-        {product.pairedProducts.length === 0 ? (
-          <EmptyState
-            title="Chưa có gợi ý phối đồ còn hàng"
-            description="Cửa hàng đang cập nhật thêm sản phẩm phối cùng cho mẫu này."
-          />
-        ) : (
-          <div className="flex gap-4 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible lg:grid-cols-4">
-            {product.pairedProducts.map((item) => {
-              const itemCanTryOn = supportsVirtualTryOn(item);
-              const itemShowAr =
-                itemCanTryOn && isProductArReady(item.arReady, item.garmentCategory, itemCanTryOn);
-
-              return (
-                <Link
-                  key={item.id}
-                  href={`/s/${store.slug}/products/${item.slug}`}
-                  className="group flex w-56 shrink-0 flex-col gap-3 sm:w-auto"
-                >
-                  <div className="relative aspect-[3/4] w-full overflow-hidden rounded-[6px] bg-surface-subtle">
-                    <ProductArtwork
-                      name={item.name}
-                      imageSrc={item.primaryImage}
-                      className="transition-transform duration-300 group-hover:scale-[1.02]"
-                    />
-                    {itemShowAr ? (
-                      <span className="absolute left-3 top-3 rounded-[4px] bg-accent px-2 py-0.5 font-mono text-[11px] text-accent-foreground">
-                        AR
-                      </span>
-                    ) : null}
-                    <span className="absolute right-3 top-3 rounded-[4px] bg-surface/95 px-2 py-0.5 font-mono text-[11px] text-foreground tabular-nums">
-                      Score {item.compatibilityScore.toFixed(2)}
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <h3 className="text-sm font-medium text-foreground transition-colors group-hover:text-primary">
-                      {item.name}
-                    </h3>
-                    <p className="font-mono text-xs text-muted-foreground tabular-nums sm:text-sm">
-                      {formatVnd(item.minPriceVnd)} · Còn {item.totalAvailableQty}
-                    </p>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      <PdpPairedProducts tenantSlug={store.slug} pairedProducts={product.pairedProducts} />
 
       {/* Mobile Sticky Bottom CTA above Bottom Nav */}
       <div className="fixed inset-x-0 bottom-14 z-20 border-t border-border bg-surface px-4 py-2.5 shadow-md md:hidden">
@@ -461,44 +405,11 @@ export function PdpClient({ store, product, previewState }: PdpClientProps) {
         </div>
       </div>
 
-      {/* Size Chart Modal */}
-      <Modal
+      <PdpSizeChartModal
         open={sizeChartOpen}
         onClose={() => setSizeChartOpen(false)}
-        title="Hướng dẫn chọn kích cỡ (S–XXL)"
-        description="Tham khảo chiều cao (cm) và cân nặng (kg) phù hợp với phom dáng sản phẩm."
-      >
-        {sizeChartEntries.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Sản phẩm chưa có bảng size chi tiết. Bạn có thể hỏi AI Stylist để được tư vấn thêm.
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-[6px] border border-border">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-surface-subtle text-xs font-semibold uppercase text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-2.5">Size</th>
-                  <th className="px-4 py-2.5">Chiều cao (cm)</th>
-                  <th className="px-4 py-2.5">Cân nặng (kg)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border tabular-nums">
-                {sizeChartEntries.map(([sizeKey, range]) => (
-                  <tr key={sizeKey} className="bg-surface">
-                    <td className="px-4 py-2.5 font-mono font-semibold text-foreground">{sizeKey}</td>
-                    <td className="px-4 py-2.5 text-muted-foreground">
-                      {range.h[0]} – {range.h[1]} cm
-                    </td>
-                    <td className="px-4 py-2.5 text-muted-foreground">
-                      {range.w[0]} – {range.w[1]} kg
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Modal>
+        sizeChartEntries={sizeChartEntries}
+      />
 
       {/* Consent 2 Modal (AR_CAMERA_LOCAL) — mounted only when product supports try-on */}
       {canTryOn && showArButton ? (
