@@ -1,11 +1,15 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
   IsArray,
   IsEnum,
   IsHexColor,
+  IsInt,
   IsNotEmpty,
   IsString,
+  Matches,
   MaxLength,
+  Min,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -109,4 +113,58 @@ export class CreateConsentDto {
 
   @IsEnum(ConsentAction)
   action!: ConsentAction;
+}
+
+const UUID_ANY_VERSION_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export class OrderItemInputDto {
+  @IsString()
+  @Matches(UUID_ANY_VERSION_REGEX, { message: 'variantId phải là UUID hợp lệ.' })
+  variantId!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  qty!: number;
+}
+
+export class CreateCustomerOrderDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => OrderItemInputDto)
+  items!: OrderItemInputDto[];
+
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsString()
+  @MaxLength(32)
+  couponCode?: string | null;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  shippingName!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
+  shippingPhone!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  shippingAddress!: string;
+
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsString()
+  @MaxLength(500)
+  note?: string | null;
+}
+
+export class CancelCustomerOrderDto {
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsString()
+  @MaxLength(300)
+  reason?: string;
 }
