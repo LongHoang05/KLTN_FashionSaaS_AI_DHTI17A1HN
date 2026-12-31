@@ -7,6 +7,7 @@ import {
   BarChart3,
   ExternalLink,
   LayoutDashboard,
+  LogOut,
   Menu,
   Package,
   ReceiptText,
@@ -103,31 +104,47 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         </nav>
       </div>
 
-      {/* Footer Actions: Tenant Switcher (for multi-tenant RLS testing) + View Storefront */}
+      {/* Footer Actions: Tenant Switcher (demo / Super Admin only) + View Storefront + Auth */}
       <div className="flex flex-col gap-3 border-t border-border p-5">
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="dashboard-tenant-select"
-            className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground"
-          >
-            Tenant ngữ cảnh (RLS)
-          </label>
-          <select
-            id="dashboard-tenant-select"
-            value={session.tenantId}
-            onChange={(event) => {
-              const found = KNOWN_DEMO_TENANTS.find((t) => t.id === event.target.value);
-              if (found) session.setActiveTenant(found);
-            }}
-            className="min-h-11 w-full rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            {KNOWN_DEMO_TENANTS.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name} ({option.slug})
-              </option>
-            ))}
-          </select>
-        </div>
+        {session.canSwitchDemoTenant ? (
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="dashboard-tenant-select"
+              className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground"
+            >
+              Tenant ngữ cảnh (RLS)
+            </label>
+            <select
+              id="dashboard-tenant-select"
+              value={session.tenantId}
+              onChange={(event) => {
+                const found = KNOWN_DEMO_TENANTS.find((t) => t.id === event.target.value);
+                if (found) session.setActiveTenant(found);
+              }}
+              className="min-h-11 w-full rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              {!KNOWN_DEMO_TENANTS.some((t) => t.id === session.tenantId) ? (
+                <option value={session.tenantId}>
+                  {session.tenantName} ({session.tenantSlug})
+                </option>
+              ) : null}
+              {KNOWN_DEMO_TENANTS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name} ({option.slug})
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="rounded-md border border-border bg-surface px-3 py-2 text-[11px]">
+            <p className="font-mono uppercase tracking-wide text-muted-foreground">
+              Cửa hàng đang quản trị
+            </p>
+            <p className="mt-0.5 truncate font-semibold text-foreground">
+              {session.tenantName} ({session.tenantSlug})
+            </p>
+          </div>
+        )}
 
         <Link
           href={`/s/${session.tenantSlug}`}
@@ -137,17 +154,37 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <ExternalLink className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
         </Link>
 
-        <Link
-          href="/login?next=/dashboard"
-          className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-xs text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
-        >
-          <UserCheck className="h-4 w-4 text-accent" aria-hidden="true" />
-          <span className="truncate">
-            {session.isAuthenticated
-              ? `${session.actorEmail ?? 'Đã đăng nhập'} (${session.actorRole})`
-              : 'Đăng nhập Tenant Admin'}
-          </span>
-        </Link>
+        {session.isAuthenticated ? (
+          <div className="flex flex-col gap-1.5 rounded-md border border-border bg-surface px-3 py-2">
+            <div className="flex items-center gap-2 text-xs text-foreground">
+              <UserCheck className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              <span className="truncate font-medium">
+                {session.actorEmail ?? 'Đã đăng nhập'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] text-muted-foreground">
+                {session.actorRole}
+              </span>
+              <button
+                type="button"
+                onClick={() => void session.logout()}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-danger hover:underline"
+              >
+                <LogOut className="h-3 w-3" aria-hidden="true" />
+                <span>Đăng xuất</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <Link
+            href="/login?next=/dashboard"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-xs text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
+          >
+            <UserCheck className="h-4 w-4 text-accent" aria-hidden="true" />
+            <span className="truncate">Đăng nhập Tenant Admin</span>
+          </Link>
+        )}
       </div>
     </div>
   );
